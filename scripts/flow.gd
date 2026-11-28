@@ -20,12 +20,22 @@ const SCENES := {
 	Screen.SHOP: "res://scenes/shop/shop.tscn",
 }
 
+## 暂停面板场景。挂在 Flow 自己身上而不是挂进 battle.tscn：
+## battle.tscn 是 P1 的文件，P3 不能改；而这个面板需要「切场景后依然存在」，
+## 挂在 autoload 下天然满足，P1 也不用为它做任何事。代价是它不属于任何一关，
+## 所以用 set_enabled() 控制「哪几个界面里按 ESC 才有反应」。
+const PAUSE_PANEL_SCENE := "res://scenes/ui/panels/pause_panel.tscn"
+
 ## 当前界面。
 var current: Screen = Screen.MAIN_MENU
 ## 上一关是赢是输。结算面板读它决定按钮是「进入商店」还是「重试」。
 var last_result_clear: bool = false
 ## 本局选中的起始牌组 id，只暂存，不解析内容。
 var pending_deck_id: StringName = &""
+
+## 暂停面板实例。故意不标 CanvasLayer 类型：set_enabled() 是它挂的脚本提供的，
+## 标了静态类型会被 Godot 判成「CanvasLayer 上没有这个方法」，整段编译不过。
+var _pause_panel = null
 
 
 func _ready() -> void:
@@ -34,6 +44,39 @@ func _ready() -> void:
 	SignalBus.station_cleared.connect(_on_station_cleared)
 	SignalBus.station_failed.connect(_on_station_failed)
 	SignalBus.shop_closed.connect(_on_shop_closed)
+	_create_pause_panel()
+
+
+## 把暂停面板挂到 autoload 下，让它跨场景存在。
+## 挂在这里而不是挂进 battle.tscn，是因为 battle.tscn 归 P1，P3 不能改；
+## 而「ESC 暂停」必须在战斗里能用，所以只能由流程层自带。
+## 面板初始禁用，等 goto(BATTLE) 时才 enable。
+func _create_pause_panel() -> void:
+	if not ResourceLoader.exists(PAUSE_PANEL_SCENE):
+		# 缺面板不阻断启动：主菜单、选牌组都还能用，只是战斗里按 ESC 没反应。
+		# 这种情况要报错但不要崩，否则一个 UI 文件丢了整个游戏起不来。
+		push_error("Flow: 暂停面板缺失 %s，战斗中将无法暂停" % PAUSE_PANEL_SCENE)
+		return
+	var scene := load(PAUSE_PANEL_SCENE) as PackedScene
+	if scene == null:
+		push_error("Flow: 暂停面板加载失败 %s" % PAUSE_PANEL_SCENE)
+		return
+	_pause_panel = scene.instantiate()
+	add_child(_pause_panel)
+	# 只有战斗里按 ESC 该暂停。主菜单/选牌组/结算/商店里按 ESC 不该弹「已暂停」，
+	# 那几个界面的 ESC 各有各的含义（商店要退出、结算要确认），抢了就乱。
+	_set_pause_enabled(false)
+
+
+## 按当前界面开关暂停面板。面板被禁用时不处理任何输入，
+## 也就是「按 ESC 没反应」，而不是「按了但没弹窗」。
+func _set_pause_enabled(on: bool) -> void:
+	if _pause_panel == null:
+		return
+	if _pause_panel.has_method("set_enabled"):
+		_pause_panel.set_enabled(on)
+	elif on:
+		push_error("Flow: 暂停面板没有 set_enabled()，无法启用暂停")
 
 
 ## 切到指定界面。所有跳转都必须走这里，不要在外面直接 change_scene。
@@ -47,6 +90,8 @@ func goto(screen: Screen) -> void:
 		])
 		return
 	current = screen
+	# 只有战斗里 ESC 才是「暂停」。其余界面的 ESC 各有含义，别抢。
+	_set_pause_enabled(screen == Screen.BATTLE)
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_error("Flow: 切换到 %s 失败，错误码 %d" % [path, err])
