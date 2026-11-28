@@ -5,8 +5,8 @@ extends Control
 ## 界面不读 data/start_decks/index.json、不判断哪套牌更强、也不自己拼「跳过」那一项——
 ## P2 保证「最后一项固定是跳过」，照数组顺序画即可。
 ##
-## 选中之后交给谁：Settlement.start_run(deck_id)。它负责 reset_run + 装配牌组 + 发 run_started。
-## 本界面不碰 GameState，因为 reset 和发牌都是 P2 的写权限。
+## 选中之后交给谁：只喊 Flow.start_run(deck_id)。
+## 清局 + 装配牌组是 Settlement.start_run 的事（P2 的写权限），本界面不碰 GameState。
 
 ## 标题下那行小字：告诉玩家这是整局的第几步。
 ## 这是纯界面文案（P3 自己的），不来自 P2 的配置；
