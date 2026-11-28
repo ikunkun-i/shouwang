@@ -59,6 +59,11 @@ static var _seen: bool = false
 var _steps: Array[Dictionary] = []
 var _index: int = 0
 
+## lift_panel 用：Bottom 容器的原始上下边界，以及是否已经抬过。
+var _lifted: bool = false
+var _base_top: float = 0.0
+var _base_bottom: float = 0.0
+
 
 func _ready() -> void:
 	_next_button.pressed.connect(_on_next_pressed)
@@ -116,6 +121,32 @@ func current_index() -> int:
 ## 一共几步。
 func step_count() -> int:
 	return _steps.size()
+
+
+## 把整块说明面板往上抬，避免压住调用方自己底部的操作栏。
+##
+## 主菜单底部有一条 120px 的操作栏（教程/设置/开始游戏/退出），
+## 引导面板按战斗场景的默认位置会正好盖在「开始游戏」上，字透出来很脏。
+## 参数是要让出的底部空间（像素）。
+##
+## 为什么是整块容器上下都平移、而不是只改 offset_top：
+## Bottom 是 MarginContainer + CenterContainer，面板在容器里是**垂直居中**的。
+## 只把 offset_top 调大只会让容器变高，面板仍然停在容器中间，
+## 看起来几乎没动（第一版就是这么翻车的）。上下同时平移才是整体上移。
+func lift_panel(pixels: float) -> void:
+	var bottom: Control = get_node_or_null("Bottom") as Control
+	if bottom == null:
+		# 场景结构被改过才会走到这里；报出来比默默不生效好。
+		push_error("TutorialOverlay: 找不到 Bottom 容器，lift_panel 无效")
+		return
+	# 记住原位置，重复调用不会越抬越高。
+	if not _lifted:
+		_base_top = bottom.offset_top
+		_base_bottom = bottom.offset_bottom
+		_lifted = true
+	var shift := absf(pixels)
+	bottom.offset_top = _base_top - shift
+	bottom.offset_bottom = _base_bottom - shift
 
 
 # ---------------------------------------------------------------- 内部
