@@ -1,0 +1,107 @@
+extends Control
+## 起始牌组选择界面（可选：最后一项是「跳过」）。
+##
+## 数据来源只有一个：Cards.get_start_deck_options()（P2，autoload 名 Cards）。
+## 界面不读 data/start_decks/index.json、不判断哪套牌更强、也不自己拼「跳过」那一项——
+## P2 保证「最后一项固定是跳过」，照数组顺序画即可。
+##
+## 选中之后交给谁：Settlement.start_run(deck_id)。它负责 reset_run + 装配牌组 + 发 run_started。
+## 本界面不碰 GameState，因为 reset 和发牌都是 P2 的写权限。
+
+## 看板标题上那行小字：告诉玩家这是第几步。写死在这里，不占 P2 的配置。
+const STEP_HINT := "第 1 步 / 共 4 步"
+
+@onready var _cards_row: HBoxContainer = %CardsRow
+@onready var _detail_label: Label = %DetailLabel
+@onready var _confirm_button: Button = %ConfirmButton
+@onready var _back_button: Button = %BackButton
+@onready var _empty_label: Label = %EmptyLabel
+
+## 当前选中的牌组 id。空 StringName 是合法值——它就是「跳过」那一项。
+var _selected_id: StringName = &""
+var _selected_name: String = ""
+## 卡面节点，按键与选项顺序一致，用于切选中态和抢焦点。
+var _cards: Array[DeckCard] = []
+
+
+func _ready() -> void:
+	_confirm_button.pressed.connect(_on_confirm_pressed)
+	_back_button.pressed.connect(_on_back_pressed)
+	_build_cards()
+
+
+## 拉选项、建卡。缺 Cards 或选项为空时不留一个死界面，直接说明原因。
+func _build_cards() -> void:
+	var options: Array = []
+	# 用 Object.has_method 探一下：Cards 可能是 P2 分支还没合并时的空壳，
+	# 直接写 Cards.get_start_deck_options() 会在那种情况下直接编译/运行中断。
+	if Cards != null and Cards.has_method("get_start_deck_options"):
+		options = Cards.get_start_deck_options()
+
+	if options.is_empty():
+		push_error("DeckSelect: Cards.get_start_deck_options() 没有返回任何选项，界面无法开工")
+		_empty_label.visible = true
+		_empty_label.text = "牌组数据未就绪\n请确认 Cards.get_start_deck_options() 能返回选项"
+		_confirm_button.disabled = true
+		_detail_label.text = ""
+		return
+
+	_empty_label.visible = false
+	for option in options:
+		if typeof(option) != TYPE_DICTIONARY:
+			continue
+		var scene := load("res://scenes/boot/deck_card.tscn") as PackedScene
+		if scene == null:
+			push_error("DeckSelect: 卡面场景 res://scenes/boot/deck_card.tscn 加载失败")
+			return
+		var card := scene.instantiate() as DeckCard
+		_cards_row.add_child(card)
+		card.setup(option)
+		card.chosen.connect(_on_card_chosen)
+		_cards.append(card)
+
+	# 默认选中第一项，让「确认」一开始就有意义；玩家不改也能直接开局。
+	if not _cards.is_empty():
+		_apply_selection(_cards[0])
+		_cards[0].grab_card_focus()
+
+
+## 选中互斥：把除目标外全部置为未选中。
+## 用一次遍历而不是记「上一个是谁」，少一个可能对不上的状态。
+func _apply_selection(target: DeckCard) -> void:
+	_selected_id = target.get_deck_id()
+	_selected_name = target.get_title()
+	for card in _cards:
+		card.set_selected(card == target)
+	_update_detail()
+
+
+## 详情栏说清「这一选意味着什么」。特别点明跳过的后果，避免玩家以为跳过=白送一套。
+func _update_detail() -> void:
+	if _selected_name.is_empty():
+		_detail_label.text = ""
+		return
+	if _selected_id == &"":
+		_detail_label.text = "已选：跳过 · 本局只带一种基础塔开局，不带任何技能牌"
+	else:
+		_detail_label.text = "已选：%s" % _selected_name
+
+
+func _on_card_chosen(_deck_id: StringName) -> void:
+	# 信号只带 id，这里按 id 找回是哪张卡（同一 id 不会重复出现，直接找第一个即可）。
+	for card in _cards:
+		if card.get_deck_id() == _deck_id:
+			_apply_selection(card)
+			break
+
+
+func _on_confirm_pressed() -> void:
+	# 只喊一句 Flow.start_run(deck_id)，其余都在流程层：
+	#   Flow.start_run → Settlement.start_run（清局 + 装配牌组 + 发 run_started）→ 进战斗
+	# 界面不自己调 Settlement、也不自己 change_scene，否则「开局做了什么」
+	# 就有了两个版本，将来加一步（比如播个开场）得改两处。
+	Flow.start_run(_selected_id)
+
+
+func _on_back_pressed() -> void:
+	Flow.go_to_main_menu()

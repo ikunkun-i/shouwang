@@ -57,24 +57,30 @@ func start_new_run() -> void:
 	goto(Screen.DECK_SELECT)
 
 
-## 选牌组界面确认后调用：记下选择，清零本局，进战斗。
+## 选牌组界面确认后调用：记下选择，清本局，进战斗。
+##
+## 清局 + 装配牌组都交给 Settlement.start_run()，这里不再自己 reset_run()。
+## 为什么改掉原来那行：settlement.gd:42 里已经有一句 reset_run()，两处各调一次
+## 虽然效果相同，但「谁负责清零」就说不清了，将来谁改了一处忘了另一处就会出鬼。
+## 现在这里是纯粹的转发：流程层负责「什么时候开始」，P2 负责「开始的时候做什么」。
 func start_run(deck_id: StringName) -> void:
 	pending_deck_id = deck_id
-	# 清零整局状态：新的一局必须从 0 费 0 币开始，否则上一局的余额会漏过来。
-	# reset_run() 是 P2 提供的公开方法，调用它不算越权写状态。
-	GameState.reset_run()
-	# TODO(P2)：起始牌组装配入口。P2 提供函数后在这里调用，例如
-	#   DeckManager.load_start_deck(deck_id)
-	# 现在不写死 P2 的类名，避免接口未冻结时把名字焊死在这行里。
+	if Settlement != null and Settlement.has_method("start_run"):
+		Settlement.start_run(deck_id)
+	else:
+		# P2 的 Settlement 没就位时不要假装开了局：状态没清、牌组没装配，
+		# 进战斗会拿到上一局的残留。停下来并把缺什么写清楚。
+		push_error("Flow: Settlement.start_run 不可用，无法开局（牌组未装配）")
+		return
 	goto(Screen.BATTLE)
 
 
 ## 失败后「重新开始」：按 plan v2.0「一次失败会结束本轮挑战」，
-## 不是重开本关，而是整局清零、回到选牌组重新选一套。
-## 为什么 reset 放在这里而不是放在结算面板里：清零是流程的职责，
-## 面板只负责显示和转发按钮；谁都能调 reset，迟早有人漏调。
+## 不是重开本关，而是整局从头 → 回选牌组重新选一套。
+##
+## 这里不再 reset_run()：真正的清零发生在玩家选完牌组、调 start_run() 的时候。
+## 提前清零没有任何好处，反而会让「回主菜单看一眼再回来」也变成一次清档。
 func restart_run() -> void:
-	GameState.reset_run()
 	goto(Screen.DECK_SELECT)
 
 
