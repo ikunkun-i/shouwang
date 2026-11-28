@@ -26,6 +26,11 @@ const SCENES := {
 ## 所以用 set_enabled() 控制「哪几个界面里按 ESC 才有反应」。
 const PAUSE_PANEL_SCENE := "res://scenes/ui/panels/pause_panel.tscn"
 
+## 建造反馈层（塔位高亮 / 非法位置 / 费用不足）。和暂停面板同一个理由挂在 Flow 下：
+## battle.tscn 归 P1，P3 不能往里加节点；而这层要跨「战斗 → 结算」存活到被清掉为止。
+## 挂在这里的另一个后果是：它只在 P1 的 build_system 调它时才有画面，没有额外开销。
+const BUILD_FEEDBACK_SCENE := "res://scenes/ui/build_feedback.tscn"
+
 ## 当前界面。
 var current: Screen = Screen.MAIN_MENU
 ## 上一关是赢是输。结算面板读它决定按钮是「进入商店」还是「重试」。
@@ -37,6 +42,9 @@ var pending_deck_id: StringName = &""
 ## 标了静态类型会被 Godot 判成「CanvasLayer 上没有这个方法」，整段编译不过。
 var _pause_panel = null
 
+## 建造反馈层实例。同样不标静态类型，理由同上：它的 show_highlight() 等是挂的脚本提供的。
+var _build_feedback = null
+
 
 func _ready() -> void:
 	# 只订阅「流程该拐弯了」的三个信号；其余信号归各自的 UI 自己听，
@@ -45,6 +53,42 @@ func _ready() -> void:
 	SignalBus.station_failed.connect(_on_station_failed)
 	SignalBus.shop_closed.connect(_on_shop_closed)
 	_create_pause_panel()
+	_create_build_feedback()
+
+
+## 把建造反馈层挂到 autoload 下。
+##
+## 为什么挂这里而不是让 P1 在 battle.tscn 里加节点：battle.tscn 是 P1 的文件，
+## P3 不能往里加东西。挂在这里 P1 什么都不用做，调 Flow.get_build_feedback() 就能拿到。
+##
+## 为什么不是「P1 自己 new 一个」：那样 P1 得知道界面长什么样（颜色、动画时长），
+## 而那些正是 P3 该管的。这里只把「怎么显示」封装好，P1 只说「哪一格、什么状态」。
+func _create_build_feedback() -> void:
+	if not ResourceLoader.exists(BUILD_FEEDBACK_SCENE):
+		# 缺层不阻断启动：战斗照样能打，只是没有高亮和提示。
+		# 报错但不崩，原因同暂停面板：一个 UI 文件丢了不该让整个游戏起不来。
+		push_error("Flow: 建造反馈层缺失 %s，战斗中不会有塔位高亮与提示" % BUILD_FEEDBACK_SCENE)
+		return
+	var scene := load(BUILD_FEEDBACK_SCENE) as PackedScene
+	if scene == null:
+		push_error("Flow: 建造反馈层加载失败 %s" % BUILD_FEEDBACK_SCENE)
+		return
+	_build_feedback = scene.instantiate()
+	add_child(_build_feedback)
+
+
+## 取建造反馈层，给 P1 的 build_system / track 用。
+## 返回 null 表示这一层没起来（见上面 _create_build_feedback 的报错）。
+## 调用方必须先判 null 再调方法，否则会报「null 实例上没有该方法」。
+##
+## 用法（P1 侧）：
+##   var fb := Flow.get_build_feedback()
+##   if fb != null:
+##       fb.show_highlight(screen_rect, "legal")   # 或 "illegal" / "occupied"
+##       fb.clear_highlight()
+##       fb.flash("这里不能建")
+func get_build_feedback():
+	return _build_feedback
 
 
 ## 把暂停面板挂到 autoload 下，让它跨场景存在。
