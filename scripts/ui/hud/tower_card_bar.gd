@@ -1,7 +1,7 @@
 extends Control
 ## 战斗内左下角的塔牌栏：显示三种塔，点一张进入「准备建造」状态。
 ##
-## 三条设计约束：
+## 四条设计约束：
 ## 1. 塔的数据从 data/towers/towers.json 读，不写死在脚本里。
 ##    数值归 P2，写死一份就等于在两个地方各有一份造价，改一处必然对不上。
 ## 2. 能不能买得起，用 GameState.fee 判断；费用变了靠 SignalBus.fee_changed 刷新，
@@ -10,6 +10,8 @@ extends Control
 ##    且已冻结。所以这里发的是**本控件自己的信号**（只在本 UI 内部用），
 ##    由 P1 的 build_system 主动连接或读 selected_tower_id。
 ##    这不是新增跨域接口，但仍需要 P1 接一下——已列入交付说明的「需要配合的接口」。
+## 4. 本局没解锁的塔不出现在栏里。unlocked_towers 只有 P2 能写，这里只读；
+##    商店买到塔牌会解锁新塔型，靠 SignalBus.tower_unlocked 当场补牌。
 
 ## 玩家选中了一张塔牌。tower_id 是 towers.json 里的 id（"A"/"B"/"C"）。
 ## 只在本控件与 P1 的建造系统之间用，**没有**经过 SignalBus。
@@ -42,14 +44,53 @@ func _ready() -> void:
 		push_error("TowerCardBar: %s 没读到任何塔，塔牌栏为空" % TOWERS_PATH)
 		return
 
-	for tower in _towers:
-		var card := _make_card(tower)
-		_cards_row.add_child(card)
-		_cards[StringName(tower.get("id", ""))] = card
+	_build_unlocked_cards()
 
 	# 余额变化就重刷「买得起/买不起」，因为费用是战斗内唯一会动的资源。
 	SignalBus.fee_changed.connect(_on_fee_changed)
+	# 商店买到塔牌 = 解锁该塔型，当场把卡补进来。
+	SignalBus.tower_unlocked.connect(_on_tower_unlocked)
 	_refresh_affordability(GameState.fee)
+
+
+## 按本局已解锁的塔型铺卡。unlocked_towers 由 P2 的 Settlement.start_run 填入，
+## 这里只读；没解锁的塔不该出现在栏里，否则玩家点得动一座买不了的塔。
+func _build_unlocked_cards() -> void:
+	var unlocked := GameState.unlocked_towers
+	# 没开过局时 unlocked_towers 是空的（只有 P2 会写它）。此时按全部塔显示，
+	# 并明确警告一次——塔牌栏的独立预览场景要靠这条才能单独跑；
+	# 真进了一局就不会走到这里（三套牌组和「跳过」都至少解锁 A）。
+	var show_all := unlocked.is_empty()
+	if show_all:
+		push_warning("TowerCardBar: GameState.unlocked_towers 为空（尚未开局），暂按全部塔显示")
+
+	for tower in _towers:
+		var id := StringName(tower.get("id", ""))
+		if not show_all and not unlocked.has(id):
+			continue
+		var card := _make_card(tower)
+		_cards_row.add_child(card)
+		_cards[id] = card
+
+	if _cards.is_empty():
+		# 一张卡都没有时把整个栏收起来，别在左下角留一个空的黑条。
+		push_error("TowerCardBar: 本局没有解锁任何塔（unlocked_towers=%s），塔牌栏隐藏" % str(unlocked))
+		visible = false
+
+
+func _on_tower_unlocked(tower_type: StringName) -> void:
+	if _cards.has(tower_type):
+		return
+	for tower in _towers:
+		if StringName(tower.get("id", "")) != tower_type:
+			continue
+		var card := _make_card(tower)
+		_cards_row.add_child(card)
+		_cards[tower_type] = card
+		# 新卡的价格要和当前余额对齐，否则可能一出现就是错的颜色。
+		_refresh_affordability(GameState.fee)
+		return
+	push_warning("TowerCardBar: 解锁了塔型 %s，但 towers.json 里没有这一种" % String(tower_type))
 
 
 # ---------------------------------------------------------------- 卡片
