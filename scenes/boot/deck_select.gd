@@ -8,7 +8,9 @@ extends Control
 ## 选中之后交给谁：Settlement.start_run(deck_id)。它负责 reset_run + 装配牌组 + 发 run_started。
 ## 本界面不碰 GameState，因为 reset 和发牌都是 P2 的写权限。
 
-## 看板标题上那行小字：告诉玩家这是第几步。写死在这里，不占 P2 的配置。
+## 标题下那行小字：告诉玩家这是整局的第几步。
+## 这是纯界面文案（P3 自己的），不来自 P2 的配置；
+## 一局的步骤按主线数：选牌组 → 战斗 → 结算 → 商店，共 4 步。
 const STEP_HINT := "第 1 步 / 共 4 步"
 
 @onready var _cards_row: HBoxContainer = %CardsRow
@@ -16,6 +18,7 @@ const STEP_HINT := "第 1 步 / 共 4 步"
 @onready var _confirm_button: Button = %ConfirmButton
 @onready var _back_button: Button = %BackButton
 @onready var _empty_label: Label = %EmptyLabel
+@onready var _step_hint: Label = %StepHint
 
 ## 当前选中的牌组 id。空 StringName 是合法值——它就是「跳过」那一项。
 var _selected_id: StringName = &""
@@ -25,6 +28,7 @@ var _cards: Array[DeckCard] = []
 
 
 func _ready() -> void:
+	_step_hint.text = STEP_HINT
 	_confirm_button.pressed.connect(_on_confirm_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_build_cards()
