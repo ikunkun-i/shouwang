@@ -31,6 +31,11 @@ const PAUSE_PANEL_SCENE := "res://scenes/ui/panels/pause_panel.tscn"
 ## 挂在这里的另一个后果是：它只在 P1 的 build_system 调它时才有画面，没有额外开销。
 const BUILD_FEEDBACK_SCENE := "res://scenes/ui/build_feedback.tscn"
 
+## 事件 → 音效接线层。它没有 .tscn，是一个纯脚本节点，所以这里存的是脚本路径。
+## 挂 Flow 下的理由和上面两层一样：它是全程都在的一层，
+## 而 battle.tscn 归 P1、P3 不能往里加节点；同时也不新增 autoload（项目约定）。
+const AUDIO_FEEDBACK_SCRIPT := "res://scripts/ui/audio_feedback.gd"
+
 ## 当前界面。
 var current: Screen = Screen.MAIN_MENU
 ## 上一关是赢是输。结算面板读它决定按钮是「进入商店」还是「重试」。
@@ -45,6 +50,9 @@ var _pause_panel = null
 ## 建造反馈层实例。同样不标静态类型，理由同上：它的 show_highlight() 等是挂的脚本提供的。
 var _build_feedback = null
 
+## 音效接线层实例。同样不标静态类型。
+var _audio_feedback = null
+
 
 func _ready() -> void:
 	# 只订阅「流程该拐弯了」的三个信号；其余信号归各自的 UI 自己听，
@@ -54,6 +62,7 @@ func _ready() -> void:
 	SignalBus.shop_closed.connect(_on_shop_closed)
 	_create_pause_panel()
 	_create_build_feedback()
+	_create_audio_feedback()
 
 
 ## 把建造反馈层挂到 autoload 下。
@@ -89,6 +98,35 @@ func _create_build_feedback() -> void:
 ##       fb.flash("这里不能建")
 func get_build_feedback():
 	return _build_feedback
+
+
+## 把音效接线层挂到 autoload 下。
+##
+## 它是纯脚本节点（没有 .tscn），所以用 load(脚本).new() 而不是 instantiate()。
+## 用运行期 load 而不是 preload：preload 是编译期解析，脚本一旦被
+## 别的分支删掉或改名，整个 flow.gd 会连编译都过不去，游戏直接起不来。
+## 这一层的缺失是可以接受的降级（只是没声音），所以值得用「运行期才检查」换这份稳健。
+func _create_audio_feedback() -> void:
+	if not ResourceLoader.exists(AUDIO_FEEDBACK_SCRIPT):
+		# 没音效不阻断启动：游戏玩得通，只是安静。
+		push_error("Flow: 音效接线层缺失 %s，本局将没有音效" % AUDIO_FEEDBACK_SCRIPT)
+		return
+	var script := load(AUDIO_FEEDBACK_SCRIPT)
+	if script == null:
+		push_error("Flow: 音效接线层加载失败 %s" % AUDIO_FEEDBACK_SCRIPT)
+		return
+	_audio_feedback = script.new()
+	if _audio_feedback == null:
+		push_error("Flow: 音效接线层实例化失败 %s" % AUDIO_FEEDBACK_SCRIPT)
+		return
+	_audio_feedback.name = "AudioFeedback"
+	add_child(_audio_feedback)
+
+
+## 取音效接线层。目前没有外部调用方（它自己订信号就够了），
+## 留这个入口是给两件事：①探针验证；②将来设置界面调 set_enabled() / missing_keys()。
+func get_audio_feedback():
+	return _audio_feedback
 
 
 ## 把暂停面板挂到 autoload 下，让它跨场景存在。
