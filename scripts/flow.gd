@@ -36,11 +36,32 @@ const BUILD_FEEDBACK_SCENE := "res://scenes/ui/build_feedback.tscn"
 ## 而 battle.tscn 归 P1、P3 不能往里加节点；同时也不新增 autoload（项目约定）。
 const AUDIO_FEEDBACK_SCRIPT := "res://scripts/ui/audio_feedback.gd"
 
+## 界面 → 背景音乐 ID（ID 见 docs/音效需求清单.md，文件是 assets/audio/bgm/bgm_0X.ogg）。
+##
+## 为什么把换曲放在 goto() 里：换曲子这件事和「切到哪一屏」是一回事，
+## 散在五个界面自己的 _ready 里，将来加一屏就会忘一处。放在流程层，
+## 加界面时只在 SCENES 和这张表各加一行。
+##
+## 结算与商店共用 BGM-04：这两屏是同一段「打完这一关、清点战利品」的节奏，
+## 中间换一次曲会让玩家觉得又开了一局。
+const SCREEN_BGM := {
+	Screen.MAIN_MENU: &"BGM-01",
+	Screen.DECK_SELECT: &"BGM-02",
+	Screen.BATTLE: &"BGM-03",
+	Screen.RESULT: &"BGM-04",
+	Screen.SHOP: &"BGM-04",
+}
+
+## 最后一关换成变体曲 BGM-05（清单第 3 节：同长同调性，直接切不用淡出重来）。
+const FINAL_STATION_BGM := &"BGM-05"
+
 ## 当前界面。
 var current: Screen = Screen.MAIN_MENU
 ## 上一关是赢是输。结算面板读它决定按钮是「进入商店」还是「重试」。
 var last_result_clear: bool = false
 ## 本局选中的起始牌组 id，只暂存，不解析内容。
+## 真正装配牌组的是 Settlement.start_run(deck_id)（见下面 start_run），
+## 这里留一份是给「重开本局时想知道玩家上次选了哪套」用的，目前还没有调用方。
 var pending_deck_id: StringName = &""
 
 ## 暂停面板实例。故意不标 CanvasLayer 类型：set_enabled() 是它挂的脚本提供的，
@@ -59,10 +80,16 @@ func _ready() -> void:
 	# 流程层多听一个信号就多一处和界面抢着刷新的机会。
 	SignalBus.station_cleared.connect(_on_station_cleared)
 	SignalBus.station_failed.connect(_on_station_failed)
-	SignalBus.shop_closed.connect(_on_shop_closed)
+	# shop_closed 必须延迟一帧再处理，原因见 _on_shop_closed() 的注释：
+	# Settlement 也在听这条信号，而它做的正是「关号 +1」，
+	# 同步处理会让 goto(BATTLE) 拿着还没 +1 的关号去开下一关。
+	SignalBus.shop_closed.connect(_on_shop_closed, CONNECT_DEFERRED)
 	_create_pause_panel()
 	_create_build_feedback()
 	_create_audio_feedback()
+	# 开局时游戏停在主菜单（run/main_scene），但那是引擎直接加载的，
+	# 没经过 goto()，所以这里补一次：否则启动后的主菜单是安静的。
+	_switch_bgm_for(current)
 
 
 ## 把建造反馈层挂到 autoload 下。
@@ -174,9 +201,60 @@ func goto(screen: Screen) -> void:
 	current = screen
 	# 只有战斗里 ESC 才是「暂停」。其余界面的 ESC 各有含义，别抢。
 	_set_pause_enabled(screen == Screen.BATTLE)
+	# 进战斗前把本关状态就位（基地满血、发 station_started、Fee 开始产费）。
+	# 放在切场景之前，是因为 Settlement 的注释写明「station_started 在场景加载前发出，
+	# 界面 _ready 里请直接读 GameState」——那前提就是有人在这之前调过它。
+	# 详见 _prepare_station_if_battle()。
+	if screen == Screen.BATTLE:
+		_prepare_station_if_battle()
+	_switch_bgm_for(screen)
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_error("Flow: 切换到 %s 失败，错误码 %d" % [path, err])
+
+
+## 进战斗前调 Settlement.begin_current_station()，让本关状态就位。
+##
+## 为什么由流程层来调，而不是等 P1 在 battle.tscn 的 _ready 里调：
+##   ① settlement.gd:48 的注释说「由战斗场景的 _ready 调用」，
+##      但 battle.tscn 目前还不存在（P1 零推送），这一步就没人做 →
+##      基地点数是 0、station_started 从来没发过、Fee 的产费从没启动。
+##   ② 由流程层调，P1 无论什么时候交场景都自动是对的，不用记这条约定。
+##
+## 重复调是安全的：begin_current_station() 只是把 base_points 重置成满值、
+## 把 _settled_index 清成 -1，同一关调两次结果一样（都在场景加载前）。
+## 所以 P1 就算在自己的 _ready 里也调一次，也不会出错——只是没必要了。
+func _prepare_station_if_battle() -> void:
+	if Settlement == null or not Settlement.has_method("begin_current_station"):
+		# P2 未就位时不假装本关已开始：基地点数会一直是 0，界面上会看到「基地 0」。
+		# 宁可报错说清楚，也不要让玩家以为这一关的基地只有 0 点血。
+		push_error("Flow: Settlement.begin_current_station 不可用，本关状态未就位（基地点数会是 0）")
+		return
+	Settlement.begin_current_station()
+
+
+## 按界面换背景音乐。
+##
+## 「同一首」由 audio_feedback 自己挡（它记着当前在播哪一首），所以这里
+## 每帧调都不会重头播——不用在这里再存一份「当前是哪首」，两处状态迟早对不上。
+func _switch_bgm_for(screen: Screen) -> void:
+	if _audio_feedback == null:
+		return
+	if not _audio_feedback.has_method("play_bgm"):
+		return
+	var track: StringName = SCREEN_BGM.get(screen, &"")
+	if track == &"":
+		return
+	# 最后一关用变体曲：只在战斗界面判断，否则结算/商店也会被换成终局曲。
+	if screen == Screen.BATTLE and _is_final_station():
+		track = FINAL_STATION_BGM
+	_audio_feedback.play_bgm(track)
+
+
+## 当前是不是最后一关。用 >= 而不是 ==：关号万一被推到范围外（改配置、重开出错），
+## == 会判成「不是最后一关」，然后在最后一关之后继续往下打。
+func _is_final_station() -> bool:
+	return GameState.station_index >= maxi(GameState.total_stations - 1, 0)
 
 
 ## 主菜单「开始游戏」：先去选牌组，不直接进战斗。
@@ -231,8 +309,15 @@ func _on_station_failed(_station_index: int) -> void:
 
 func _on_shop_closed() -> void:
 	# 商店关门 = 玩家买完了，进下一关。
-	# 注意：station_index 的 +1 不在这里做——settlement.gd 的 _on_shop_closed()
+	#
+	# station_index 的 +1 不在这里做——settlement.gd:101 的 _on_shop_closed()
 	# 已经调了 advance_to_next_station()，这里再加一次就会双推、直接跳关。
+	#
+	# 但正因为 +1 在别处做，"谁先执行"就有讲究：这条信号有 Settlement 与 Flow
+	# 两个接收者，autoload 顺序里 Flow 在 Settlement 前面，同步处理会是
+	# 「先 goto(BATTLE)（关号还是旧的）→ 再 +1」——进战斗时读到的关号是上一关。
+	# 所以 _ready() 里用 CONNECT_DEFERRED 接这条信号：
+	# 等 Settlement 同步handler跑完、关号已经 +1 之后，这里才切场景。
 	goto(Screen.BATTLE)
 
 
