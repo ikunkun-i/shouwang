@@ -58,7 +58,11 @@ func _ready() -> void:
 ##
 ## stream 为空时 push_error 而不是静默 return：
 ## 「点了没声」是最难查的一类问题，宁可控制台红一行，也不要让人以为是音量没开。
-func play_sfx(stream: AudioStream, volume_db: float = 0.0) -> void:
+##
+## pitch_scale 是可选参数（默认 1.0），加它是因为 `docs/音效需求清单.md`
+## 第 13 节要求高频音（塔 A 开火、敌人受击、通用点击）播放端随机 pitch ±4~6%，
+## 否则同一个采样连着响会听成卡带。老调用点传两个参数照样工作，不用改。
+func play_sfx(stream: AudioStream, volume_db: float = 0.0, pitch_scale: float = 1.0) -> void:
 	if stream == null:
 		push_error("Audio.play_sfx: stream 为空，未播放")
 		return
@@ -69,6 +73,9 @@ func play_sfx(stream: AudioStream, volume_db: float = 0.0) -> void:
 	var player := _pick_sfx_player()
 	player.stream = stream
 	player.volume_db = volume_db
+	# 池子是轮转复用的，上一位可能改过 pitch。不每次显式写回，
+	# 一个抖过的播放器会一直保持旧音高，后面不抖的音效也跟着跑调。
+	player.pitch_scale = maxf(pitch_scale, 0.01)
 	player.play()
 
 
