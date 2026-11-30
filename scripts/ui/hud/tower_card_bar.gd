@@ -143,10 +143,17 @@ func _on_card_pressed(tower_id: StringName) -> void:
 ## 弹「费用不足」。走的是建造反馈层，和 P1 扣费失败时弹的是同一个控件、同一句文案，
 ## 玩家不会看到两种说法。
 func _notify_insufficient(required: int) -> void:
+	# 费用不足音（清单 SFX-ECO-04，清单里明说「塔牌被点的拦截音」正是这一处）。
+	# 注意顺序：先出声再一次，再出文字提示。玩家听到的必须和看到的同步，
+	# 反过来（先出提示后出声）会有明显的错位感。
+	var fb = Flow.get_audio_feedback()
+	if fb != null:
+		fb.play(&"SFX-ECO-04")
 	var feedback = Flow.get_build_feedback()
 	if feedback == null:
 		# 反馈层没起来时不要静默：否则玩家点了卡什么都不发生，看起来像游戏卡了。
-		push_warning("TowerCardBar: 建造反馈层不可用，费用不足提示未能显示")
+		# 声音已经响过了，所以这里的 warning 是「没文字提示」而不是「没反馈」。
+		push_warning("TowerCardBar: 建造反馈层不可用，费用不足的文字提示未能显示")
 		return
 	feedback.flash_insufficient_fee(required, GameState.fee)
 

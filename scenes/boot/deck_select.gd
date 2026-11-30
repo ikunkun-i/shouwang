@@ -32,6 +32,25 @@ func _ready() -> void:
 	_confirm_button.pressed.connect(_on_confirm_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_build_cards()
+	_wire_ui_audio()
+
+
+## 选牌组界面的 UI 音（清单 2.5 节）：
+## 选项切换用 SFX-UI-07，确认开服用 SFX-UI-08，返回用 SFX-UI-04。
+## 四张卡是按 Cards.get_start_deck_options() 动态建的，所以接线放在建卡之后。
+func _wire_ui_audio() -> void:
+	var fb = Flow.get_audio_feedback()
+	if fb == null:
+		return
+	# 「确认开局」是决定性动作，用更重的一条，跳过通用点击音。
+	_confirm_button.set_meta(&"_audio_skip_click", true)
+	_confirm_button.pressed.connect(func() -> void: fb.play_confirm())
+	# 「返回」是下沉音，与通用点击区分。
+	_back_button.set_meta(&"_audio_skip_click", true)
+	_back_button.pressed.connect(func() -> void: fb.play(&"SFX-UI-04"))
+	# 卡片自己的选中音在 _on_card_chosen 里播（那里才知道是不是「换了」一张），
+	# 所以这里给整棵树接上通用点击音，卡片内的 PickButton 只响通用那一下。
+	fb.wire_buttons(self)
 
 
 ## 拉选项、建卡。缺 Cards 或选项为空时不留一个死界面，直接说明原因。
@@ -95,8 +114,18 @@ func _on_card_chosen(_deck_id: StringName) -> void:
 	# 信号只带 id，这里按 id 找回是哪张卡（同一 id 不会重复出现，直接找第一个即可）。
 	for card in _cards:
 		if card.get_deck_id() == _deck_id:
+			# 只在「换了一张」时响选中音（清单 SFX-UI-07）。
+			# 重复点同一张不该再响——那会让玩家以为自己选了什么新的。
+			if _selected_id != _deck_id or _selected_name != card.get_title():
+				_play_select_sound()
 			_apply_selection(card)
 			break
+
+
+func _play_select_sound() -> void:
+	var fb = Flow.get_audio_feedback()
+	if fb != null:
+		fb.play_select()
 
 
 func _on_confirm_pressed() -> void:

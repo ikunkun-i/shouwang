@@ -84,11 +84,24 @@ func open(brief: Dictionary) -> void:
 	_fill_enemies()
 	show()
 	_dismiss_button.grab_focus()
+	_play_ui_sound(&"SFX-UI-05")
 
 
 ## 关闭面板。
 func close() -> void:
 	hide()
+	_play_ui_sound(&"SFX-UI-06")
+
+
+## 从 Flow 拿音效层播一条。拿不到就静默——缺音效不该让面板打不开。
+func _play_ui_sound(id: StringName) -> void:
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return
+	var fb = flow.get_audio_feedback()
+	if fb == null:
+		return
+	fb.play(id)
 
 
 # ---------------------------------------------------------------- 填充
@@ -224,7 +237,9 @@ func _make_enemy_row(enemy: Dictionary) -> Control:
 
 
 func _on_dismiss_pressed() -> void:
-	hide()
+	# 走 close() 而不是直接 hide()：关闭音与「面板关」的逻辑要在一处，
+	# 将来加淡出动画也只改 close()。
+	close()
 	dismissed.emit()
 
 

@@ -142,6 +142,9 @@ func open() -> void:
 	# 结果就是「暂停了但键盘按不到任何按钮」。
 	get_tree().paused = true
 	_resume_button.grab_focus()
+	# 暂停/继续音（清单 SFX-UI-10：「时间收紧/放开」感）。
+	# 放在 get_tree().paused = true 之后仍然能出声，因为本节点是 PROCESS_MODE_ALWAYS。
+	_play_ui_sound(&"SFX-UI-10")
 	if FADE_TIME > 0.0:
 		_overlay.modulate.a = 0.0
 		# 不加 set_pause_mode：tween 默认绑定在创建它的节点上，
@@ -161,6 +164,20 @@ func close() -> void:
 	# 无条件置 false：本面板是唯一有权暂停的节点（没有别的 autoload 会暂停），
 	# 所以这里不需要「记住进来之前是不是暂停的」。
 	get_tree().paused = false
+	_play_ui_sound(&"SFX-UI-10")
+
+
+## 从 Flow 拿音效层播一条。拿不到就静默——缺音效不该让暂停按钮失灵。
+## 暂停面板是 P3 唯一在战斗里常驻的界面，它出声的时机（开/关）与
+## 清单 2.5 节「暂停 / 继续」那条一一对应。
+func _play_ui_sound(id: StringName) -> void:
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return
+	var fb = flow.get_audio_feedback()
+	if fb == null:
+		return
+	fb.play(id)
 
 
 # ---------------------------------------------------------------- 按钮回调

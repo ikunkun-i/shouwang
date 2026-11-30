@@ -47,6 +47,24 @@ func _ready() -> void:
 	# 焦点给「开始游戏」而不是「教程」：多数人进来是要开打的。
 	%StartButton.grab_focus()
 
+	# 通用按钮点击音（清单 SFX-UI-01）。遍历接线，新加按钮不会漏。
+	# 必须在下面给「开始游戏」打标记之前调，否则它会被通用点击音盖一层。
+	_wire_ui_audio()
+
+
+## 给这几个按钮配 UI 音。清单 2.5 节把「非信号类事件」单列出来，
+## 因为它们没有对应信号，只能界面自己喊——也正因如此容易漏，
+## 集中写在这里而不是散在四个回调里。
+func _wire_ui_audio() -> void:
+	var fb = Flow.get_audio_feedback()
+	if fb == null:
+		# 音效层缺失时界面功能照常，只是没声音。不为它拦住主菜单。
+		return
+	# 「开始游戏」用更重的一条（清单 SFX-UI-03），并跳过通用点击音。
+	%StartButton.set_meta(&"_audio_skip_click", true)
+	%StartButton.pressed.connect(func() -> void: fb.play(&"SFX-UI-03"))
+	fb.wire_buttons(self)
+
 
 func _on_start_pressed() -> void:
 	# 具体去哪个场景由 Flow 决定，菜单不认识任何路径。

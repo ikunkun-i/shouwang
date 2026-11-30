@@ -110,7 +110,32 @@ func start(steps: Array = []) -> void:
 
 	_index = 0
 	show()
+	# 面板开音（清单 SFX-UI-05）。走 Flow 拿接线层而不是自己 new：
+	# 音效的加载与开关都集中在那一处，界面不该各自持有一份。
+	_play_ui_sound(&"panel_open")
 	_refresh()
+
+
+## 引导翻开新一页的音（清单 SFX-FLOW-03，翻页感，-12dB）。
+## 放在 _refresh() 之前由调用点显式触发，而不是塞进 _refresh()——
+## _refresh() 在 start() 里也会跑一次，塞进去会让「打开引导」响两下翻页音。
+func _play_step_sound() -> void:
+	_play_ui_sound(&"tutorial_step")
+
+
+## 统一从 Flow 拿音效层。拿不到就静默——缺音效不该让引导打不开。
+func _play_ui_sound(what: StringName) -> void:
+	var fb = Flow.get_audio_feedback()
+	if fb == null:
+		return
+	match what:
+		&"panel_open":
+			fb.play_panel_open()
+		&"panel_close":
+			fb.play_panel_close()
+		&"tutorial_step":
+			fb.play_tutorial_step()
+
 
 
 ## 当前是第几步（从 0 起）。给探针和调试用。
@@ -190,6 +215,7 @@ func _on_next_pressed() -> void:
 		_finish(false)
 		return
 	_index += 1
+	_play_step_sound()
 	_refresh()
 
 
@@ -197,6 +223,7 @@ func _on_prev_pressed() -> void:
 	if _index <= 0:
 		return
 	_index -= 1
+	_play_step_sound()
 	_refresh()
 
 
@@ -207,4 +234,5 @@ func _on_skip_pressed() -> void:
 func _finish(skipped: bool) -> void:
 	mark_seen()
 	hide()
+	_play_ui_sound(&"panel_close")
 	finished.emit(skipped)

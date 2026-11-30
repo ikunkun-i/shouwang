@@ -47,6 +47,21 @@ func _ready() -> void:
 	_continue_button.pressed.connect(_on_continue_pressed)
 	_refresh()
 	_continue_button.grab_focus()
+	# 结算面板是「面板开」（清单 SFX-UI-05）。注意**不播 UI-08 确认决定**：
+	# 那一条给玩家按「确认开局」这类主动选择用；结算面板是结果呈现，不请玩家决定。
+	# 胜利/失败的乐句由 audio_feedback 订阅 station_cleared / station_failed 播，
+	# 与面板打开音是两件事，会叠着响——这是清单要的效果（先乐句后面板）。
+	_wire_ui_audio()
+
+
+func _wire_ui_audio() -> void:
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return
+	var fb = flow.get_audio_feedback()
+	if fb == null:
+		return
+	fb.play_panel_open()
 
 
 # ---------------------------------------------------------------- 刷新
