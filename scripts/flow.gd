@@ -7,7 +7,12 @@ extends Node
 ## 这样胜负规则永远只有一处（P1），界面不会自己算出另一个结果。
 
 ## 界面枚举。加一个界面 = 这里加一行 + SCENES 里加一行，两处必须同步。
-enum Screen { MAIN_MENU, DECK_SELECT, BATTLE, RESULT, SHOP }
+##
+## BRIEF（战前情报）不是玩家主动走到的界面，而是「进战斗」这条路上的一个必经停靠点：
+## 每次 goto(BATTLE) 都会先落到它，玩家看完点「知道了」才真的加载战斗场景。
+## 单独列一个 Screen 而不是塞进 BATTLE 里的理由：这样「现在显示的是哪一屏」
+## 仍然只有一个答案，探针与调试面板读 Flow.current 就能分辨。
+enum Screen { MAIN_MENU, DECK_SELECT, BRIEF, BATTLE, RESULT, SHOP }
 
 ## 界面 → 场景路径。全项目所有跨目录路径集中在这张表里：
 ## 别人的场景改了文件名，只改这里一行，不用满仓库找。
@@ -15,6 +20,7 @@ enum Screen { MAIN_MENU, DECK_SELECT, BATTLE, RESULT, SHOP }
 const SCENES := {
 	Screen.MAIN_MENU: "res://scenes/boot/main_menu.tscn",
 	Screen.DECK_SELECT: "res://scenes/boot/deck_select.tscn",
+	Screen.BRIEF: "res://scenes/ui/panels/pre_battle_screen.tscn",
 	Screen.BATTLE: "res://scenes/battle/battle.tscn",
 	Screen.RESULT: "res://scenes/ui/panels/result_panel.tscn",
 	Screen.SHOP: "res://scenes/shop/shop.tscn",
@@ -47,6 +53,9 @@ const AUDIO_FEEDBACK_SCRIPT := "res://scripts/ui/audio_feedback.gd"
 const SCREEN_BGM := {
 	Screen.MAIN_MENU: &"BGM-01",
 	Screen.DECK_SELECT: &"BGM-02",
+	# 战前情报与战斗共用 BGM-03：情报是「马上要打了」的准备段，
+	# 这里换一首再换回来，等于把同一场战斗切成两段，反而打断情绪。
+	Screen.BRIEF: &"BGM-03",
 	Screen.BATTLE: &"BGM-03",
 	Screen.RESULT: &"BGM-04",
 	Screen.SHOP: &"BGM-04",
@@ -207,17 +216,38 @@ func goto(screen: Screen) -> void:
 		return
 	current = screen
 	# 只有战斗里 ESC 才是「暂停」。其余界面的 ESC 各有含义，别抢。
+	# 战前情报也不给暂停：它是一个「读完就走」的静态屏，没什么可暂停的，
+	# 而且它唯一的出口是「知道了」，多一个 ESC 出口会让人怀疑按了会怎样。
 	_set_pause_enabled(screen == Screen.BATTLE)
-	# 进战斗前把本关状态就位（基地满血、发 station_started、Fee 开始产费）。
-	# 放在切场景之前，是因为 Settlement 的注释写明「station_started 在场景加载前发出，
-	# 界面 _ready 里请直接读 GameState」——那前提就是有人在这之前调过它。
-	# 详见 _prepare_station_if_battle()。
-	if screen == Screen.BATTLE:
-		_prepare_station_if_battle()
 	_switch_bgm_for(screen)
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_error("Flow: 切换到 %s 失败，错误码 %d" % [path, err])
+
+
+## 进入一关的完整动作：先把本关状态就位，再让玩家看战前情报。
+##
+## 为什么进战斗不能直接 goto(BATTLE)：图纸（plan v2.0）要求「首关默认显示敌方信息，
+## 战前侦查看地图布局、基地、已有防御塔、敌方阵营」。少了这一屏，玩家在不知道
+## 这关有几座基地、有没有隐身怪的情况下就开打了——那不是难度，是信息缺失。
+##
+## 顺序不能反：begin_current_station() 必须在情报屏之前跑，
+## 否则面板读到的 base_total_points 还是上一关的值（甚至是 0）。
+func _enter_station() -> void:
+	_prepare_station_if_battle()
+	goto(Screen.BRIEF)
+
+
+## 战前情报屏上玩家点了「知道了」。由 pre_battle_screen.gd 调用。
+##
+## 这是唯一真正加载战斗场景的入口。写成公开方法而不是让情报屏自己
+## change_scene：切场景这件事全项目只有 Flow 做（见 goto 的注释）。
+func confirm_briefing() -> void:
+	# 只有停在情报屏时才继续。重复调用（连点两下按钮、面板发两次信号）
+	# 不该把已经进了战斗的玩家又送回去。
+	if current != Screen.BRIEF:
+		return
+	goto(Screen.BATTLE)
 
 
 ## 进战斗前调 Settlement.begin_current_station()，让本关状态就位。
@@ -252,8 +282,10 @@ func _switch_bgm_for(screen: Screen) -> void:
 	var track: StringName = SCREEN_BGM.get(screen, &"")
 	if track == &"":
 		return
-	# 最后一关用变体曲：只在战斗界面判断，否则结算/商店也会被换成终局曲。
-	if screen == Screen.BATTLE and _is_final_station():
+	# 最后一关用变体曲：战斗与战前情报都算（两者共用 BGM-03），
+	# 否则最后一关会「情报屏放普通曲 → 一进战斗立刻换成变体曲」，
+	# 中间那一下切换正好落在玩家最紧张的时候。
+	if (screen == Screen.BATTLE or screen == Screen.BRIEF) and _is_final_station():
 		track = FINAL_STATION_BGM
 	_audio_feedback.play_bgm(track)
 
@@ -284,7 +316,9 @@ func start_run(deck_id: StringName) -> void:
 		# 进战斗会拿到上一局的残留。停下来并把缺什么写清楚。
 		push_error("Flow: Settlement.start_run 不可用，无法开局（牌组未装配）")
 		return
-	goto(Screen.BATTLE)
+	# 不要 goto(Screen.BATTLE)：开局也得先看战前情报。
+	# 走 _enter_station() 才会先 begin_current_station() 再落到情报屏。
+	_enter_station()
 
 
 ## 失败后「重新开始」：按 plan v2.0「一次失败会结束本轮挑战」，
@@ -345,7 +379,10 @@ func _on_shop_closed() -> void:
 		last_result_final = false
 		go_to_main_menu()
 		return
-	goto(Screen.BATTLE)
+	# 走 _enter_station() 而不是 goto(BATTLE)：下一关也要先看战前情报。
+	# 这时候 Settlement 已经把关号 +1 了（deferred 的意义就在这里），
+	# begin_current_station() 会拿新关号去取新一关的基地点数。
+	_enter_station()
 
 
 ## 结算面板上玩家点了主按钮。参数由面板按胜负填好：
