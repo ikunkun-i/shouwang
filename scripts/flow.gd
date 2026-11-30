@@ -231,5 +231,20 @@ func _on_station_failed(_station_index: int) -> void:
 
 func _on_shop_closed() -> void:
 	# 商店关门 = 玩家买完了，进下一关。
-	# 注意：station_index 的 +1 不在这里做（GameState 只有 P2 能写）。
+	# 注意：station_index 的 +1 不在这里做——settlement.gd 的 _on_shop_closed()
+	# 已经调了 advance_to_next_station()，这里再加一次就会双推、直接跳关。
 	goto(Screen.BATTLE)
+
+
+## 结算面板上玩家点了主按钮。参数由面板按胜负填好：
+##   true  → 本关胜利，去商店（商店关掉后 shop_closed 会把流程带回战斗）
+##   false → 本关失败，按 plan v2.0「一次失败结束本轮挑战」整局从头
+##
+## 为什么决策放在这里而不是面板里：面板只知道「我是赢是输」，
+## 而「输了要回选牌组、赢了要去商店」是流程规则，属于本文件。
+## 面板只负责显示和发信号，规则一变只改这里。
+func continue_from_result(go_to_shop: bool) -> void:
+	if go_to_shop:
+		goto(Screen.SHOP)
+	else:
+		restart_run()
