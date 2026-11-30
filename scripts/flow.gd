@@ -59,6 +59,13 @@ const FINAL_STATION_BGM := &"BGM-05"
 var current: Screen = Screen.MAIN_MENU
 ## 上一关是赢是输。结算面板读它决定按钮是「进入商店」还是「重试」。
 var last_result_clear: bool = false
+## 刚打完的这一关是不是最后一关（打完＝本轮通关）。
+##
+## 为什么单独记一个标记，而不是让结算面板自己调 _is_final_station()：
+## 面板 _ready 时读到的 station_index 有可能已经被推进过，那时 _is_final_station()
+## 的答案就变成「不是最后一关」了。在收到 station_cleared 的那一刻把它定下来，
+## 之后不管关号怎么变，这一次结算都能正确显示「通关」。
+var last_result_final: bool = false
 ## 本局选中的起始牌组 id，只暂存，不解析内容。
 ## 真正装配牌组的是 Settlement.start_run(deck_id)（见下面 start_run），
 ## 这里留一份是给「重开本局时想知道玩家上次选了哪套」用的，目前还没有调用方。
@@ -299,25 +306,45 @@ func _on_station_cleared(_station_index: int) -> void:
 	# 结算数值由 P2 在发信号前算好，这里一个数都不碰；
 	# 结算面板自己去读 GameState。
 	last_result_clear = true
+	# 在这一刻把「是不是最后一关」定死（理由见 last_result_final 的声明注释）。
+	last_result_final = _is_final_station()
 	goto(Screen.RESULT)
 
 
 func _on_station_failed(_station_index: int) -> void:
 	last_result_clear = false
+	# 失败不可能是通关，显式清掉：否则上一轮通关留下的 true 会让失败面板
+	# 显示成「通关」，玩家会以为输了也算过。
+	last_result_final = false
 	goto(Screen.RESULT)
 
 
+## 商店关门 = 玩家买完了，进下一关。
+##
+## station_index 的 +1 不在这里做——settlement.gd:101 的 _on_shop_closed()
+## 已经调了 advance_to_next_station()，这里再加一次就会双推、直接跳关。
+##
+## 但正因为 +1 在别处做，"谁先执行"就有讲究：这条信号有 Settlement 与 Flow
+## 两个接收者，autoload 顺序里 Flow 在 Settlement 前面，同步处理会是
+## 「先 goto(BATTLE)（关号还是旧的）→ 再 +1」——进战斗时读到的关号是上一关。
+## 所以 _ready() 里用 CONNECT_DEFERRED 接这条信号：
+## 等 Settlement 同步handler跑完、关号已经 +1 之后，这里才切场景。
 func _on_shop_closed() -> void:
-	# 商店关门 = 玩家买完了，进下一关。
+	# 已经没有「下一关」了 —— 这是最后一关的商店。
 	#
-	# station_index 的 +1 不在这里做——settlement.gd:101 的 _on_shop_closed()
-	# 已经调了 advance_to_next_station()，这里再加一次就会双推、直接跳关。
-	#
-	# 但正因为 +1 在别处做，"谁先执行"就有讲究：这条信号有 Settlement 与 Flow
-	# 两个接收者，autoload 顺序里 Flow 在 Settlement 前面，同步处理会是
-	# 「先 goto(BATTLE)（关号还是旧的）→ 再 +1」——进战斗时读到的关号是上一关。
-	# 所以 _ready() 里用 CONNECT_DEFERRED 接这条信号：
-	# 等 Settlement 同步handler跑完、关号已经 +1 之后，这里才切场景。
+	# 为什么必须先判一次再 goto(BATTLE)：
+	# advance_to_next_station() 在最后一关返回 false 且**不推进关号**，
+	# 但这里原来无条件 goto(BATTLE)，于是玩家打通最后一关、买完东西出来，
+	# 又被送回同一关，反复打最后一关，永远看不到通关。
+	# 用 last_result_final 而不是重算 _is_final_station()：如果前面已经推进到
+	# 范围外，重算会得到相反答案（理由见 last_result_final 的声明注释）。
+	if last_result_final:
+		# 通关不是「失败」也不是「赢了接着打」：本轮到此结束，
+		# 按 plan v2.0「一次失败结束本轮挑战」的同一套收尾方式，回选牌组开新一局。
+		last_result_clear = true
+		last_result_final = false
+		go_to_main_menu()
+		return
 	goto(Screen.BATTLE)
 
 
@@ -326,9 +353,15 @@ func _on_shop_closed() -> void:
 ##   false → 本关失败，按 plan v2.0「一次失败结束本轮挑战」整局从头
 ##
 ## 为什么决策放在这里而不是面板里：面板只知道「我是赢是输」，
-## 而「输了要回选牌组、赢了要去商店」是流程规则，属于本文件。
+## 而「输了要回选牌组、赢了要去商店、通关了回主菜单」是流程规则，属于本文件。
 ## 面板只负责显示和发信号，规则一变只改这里。
 func continue_from_result(go_to_shop: bool) -> void:
+	# 最后一关赢了就先判这一条：这时候没有「下一关」，商店开了也没处花，
+	# 直接收尾回主菜单。放在 go_to_shop 之前判，是免得面板调错参数时又绕一圈商店。
+	if last_result_final:
+		last_result_final = false
+		go_to_main_menu()
+		return
 	if go_to_shop:
 		goto(Screen.SHOP)
 	else:

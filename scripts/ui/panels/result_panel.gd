@@ -5,12 +5,19 @@ extends Control
 ##   胜利 → 按基地剩余点数结算代币，然后进商店
 ##   失败 → 一次失败结束本轮挑战，整局从头开始
 ##
+## 三种结果，不是两种：胜利后还有商店要走，但**最后一关的胜利没有下一条路**——
+## 那一关赢下来就是本轮通关，再送去商店也没有下一关可打。所以分成
+##   胜利（还有下一关）/ 胜利且是最后一关（通关）/ 失败
+## 这个区分由 Flow.last_result_final 提供，面板不自己判「是不是最后一关」，
+## 因为面板 _ready 时关号可能已经被推进过，自己判会得到相反答案。
+##
 ## 数值全部来自 P2，本脚本一个数都不算：
 ##   GameState.last_station_reward  本关到账的代币（失败时是 0）
 ##   GameState.tokens               代币余额
 ##   GameState.base_points / base_total_points   基地剩余 / 本关初始
 ##   GameState.enemies_killed / towers_built / stations_cleared   统计
 ##   Flow.last_result_clear         本关是赢是输（由 Flow 收到 P1 的信号后设好）
+##   Flow.last_result_final         这一关是不是最后一关（同上）
 ##
 ## 为什么还要订 station_settled：
 ## 场景切换是延迟到帧末执行的，而 Settlement 也订了同一个 station_cleared。
@@ -75,10 +82,15 @@ func _refresh() -> void:
 	_fill_buttons()
 
 
-## 标题与配色一起定：胜利金色、失败红色，玩家一眼看出结果，
+## 标题与配色一起定：通关/胜利金色、失败红色，玩家一眼看出结果，
 ## 不必读文字。颜色和文字分两处设置容易改了一处忘了另一处。
 func _fill_title() -> void:
-	if Flow.last_result_clear:
+	if Flow.last_result_clear and Flow.last_result_final:
+		# 「通关」和「本关胜利」是两件事：前者是本轮结束，后者是还得接着打。
+		# 用同一句话会让玩家以为还有下一关，站在结算面板前等一个不会来的按钮。
+		_title_label.text = "本轮通关"
+		_title_label.add_theme_color_override("font_color", COLOR_WIN)
+	elif Flow.last_result_clear:
 		_title_label.text = "本关胜利"
 		_title_label.add_theme_color_override("font_color", COLOR_WIN)
 	else:
@@ -127,10 +139,15 @@ func _fill_stats() -> void:
 	_tokens_label.text = "代币余额 %s %d" % [CURRENCY_MARK, GameState.tokens]
 
 
-## 按钮文案跟着胜负走：胜利之后是「去商店」，失败之后是「重新开始」。
-## 失败后再写「前往商店」会让玩家以为还能继续这一轮。
+## 按钮文案跟着结果走：通关之后是「再开一局」，胜利之后是「去商店」，
+## 失败之后是「重新开始」。
+## 通关后还写「前往商店」会让玩家以为还有下一关要打——实际那一关就是终点，
+## 商店开了也没处花，只会把玩家送进一个死循环（这个 bug 已修，见 Flow._on_shop_closed）。
 func _fill_buttons() -> void:
-	if Flow.last_result_clear:
+	if Flow.last_result_clear and Flow.last_result_final:
+		_continue_button.text = "再开一局"
+		_hint_label.text = "全部 %d 站都已通过，本轮结束" % GameState.total_stations
+	elif Flow.last_result_clear:
 		_continue_button.text = "前往商店"
 		_hint_label.text = "商店里可以买塔牌、技能牌与全局升级"
 	else:
