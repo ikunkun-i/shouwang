@@ -54,5 +54,11 @@ layout_mode = 2
 size_flags_vertical = 4
 text = "基地 0"
 
+[node name="StationLabel" type="Label" parent="Bar/Margin/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+text = "第 1 / 5 站"
+
 [node name="TowerCardBar" parent="." instance=ExtResource("2_cards")]
 unique_name_in_owner = true

@@ -22,16 +22,24 @@ var _has_battle_started: bool = false
 @onready var _tokens_label: Label = %TokensLabel
 @onready var _wave_label: Label = %WaveLabel
 @onready var _base_label: Label = %BaseLabel
+@onready var _station_label: Label = %StationLabel
 
 
 func _ready() -> void:
 	_total_waves = _read_total_waves()
 
-	# 只订阅这四个信号。多听一个信号，界面就可能和真正的数据源抢着刷新。
+	# 只订阅这几个信号。多听一个信号，界面就可能和真正的数据源抢着刷新。
 	SignalBus.fee_changed.connect(_on_fee_changed)
 	SignalBus.tokens_changed.connect(_on_tokens_changed)
 	SignalBus.wave_started.connect(_on_wave_started)
 	SignalBus.base_lost.connect(_on_base_lost)
+	# 基地点数的**真实写入口**是 P2 的 GameState.change_base_points()，它发的是 base_points_changed。
+	# base_lost 只是 P1 报「一座基地被打掉」，P2 收到后才扣点。两条都订：
+	# 只订 base_lost 时，任何不经 base_lost 的扣点（例如配置改动、直接调用）HUD 就不会更新。
+	SignalBus.base_points_changed.connect(_on_base_points_changed)
+	# 关号与基地点数各有两条来源，都必须订：
+	#   station_started → 进新关时关号会变，这一条是关号的唯一来源
+	SignalBus.station_started.connect(_on_station_started)
 
 	_refresh_all()
 
@@ -44,6 +52,23 @@ func _refresh_all() -> void:
 	_tokens_label.text = "代币 %d" % GameState.tokens
 	_base_label.text = "基地 %d" % GameState.base_points
 	_refresh_wave()
+	_refresh_station()
+
+
+## 「第 X / Y 站」。X 从 1 起显示（GameState.station_index 从 0 起）。
+##
+## 为什么这里直接读 GameState 而不只靠信号：
+## station_started 是在场景加载**之前**发出的（见 settlement.gd 第 12–13 行的注释），
+## HUD 的 _ready 时那条信号早过去了，只订信号会永远停在初始文案。
+## 信号仍在订——它负责「一局中途换关」时的刷新。
+func _refresh_station() -> void:
+	var index := GameState.station_index
+	var total := GameState.total_stations
+	if total > 0:
+		_station_label.text = "第 %d / %d 站" % [index + 1, total]
+	else:
+		# 总关数读不到（P2 的 economy.json 里 stations 为空）时不要编一个数字。
+		_station_label.text = "第 %d 站" % (index + 1)
 
 
 func _refresh_wave() -> void:
@@ -75,6 +100,21 @@ func _on_wave_started(wave_index: int) -> void:
 func _on_base_lost(_base_id: int) -> void:
 	# 基地点数由 P1 扣、P2 写，这里只重新读一次，不自己减。
 	_base_label.text = "基地 %d" % GameState.base_points
+
+
+## 进入某一小关。关号在这里刷新。
+## 第二个参数 base_points 我没有直接用：真正的余额以 GameState 为准，
+## 信号参数只是发信号那一刻的快照，读状态永远比读参数可靠。
+func _on_station_started(_station_index: int, _base_points: int) -> void:
+	_refresh_station()
+	_base_label.text = "基地 %d" % GameState.base_points
+
+
+## 基地点数变化（P2 的 GameState.change_base_points / begin_station 发出）。
+## 两个参数里 value 是当前值、total 是本关初始值；界面只显示当前值，
+## 但 total 让「基地 12」这种没有分母的写法将来能升级成血条，所以签名照信号留着。
+func _on_base_points_changed(value: int, _total: int) -> void:
+	_base_label.text = "基地 %d" % value
 
 
 # ---------------------------------------------------------------- 读配置
