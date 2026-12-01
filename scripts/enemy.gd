@@ -1,0 +1,142 @@
+class_name BattleEnemy
+extends Node2D
+const HALF_SIZE := 12.5
+var data: EnemyData
+var health: float
+var track: BattleTrack
+var route_id: int
+var progress := 0.0
+var tower_source: Callable
+var on_killed: Callable
+var on_arrived: Callable
+var dead := false
+var target: BattleTower
+var scan_time := 0.0
+var cooldown := 0.0
+var hit_flash := 0.0
+var blocked := false
+
+func configure(stats: EnemyData, route: int, route_track: BattleTrack) -> void:
+	data = stats
+	health = data.max_health
+	route_id = route
+	track = route_track
+	position = track.sample(route_id, 0.0)
+	cooldown = data.attack_interval
+
+func remaining_distance() -> float:
+	return maxf(0.0, track.route_length(route_id) - progress)
+
+func can_attack(tower: BattleTower) -> bool:
+	# 检测圆心是实际 25×25 判定框中心，1 格 = 30 单位。
+	return is_instance_valid(tower) and not tower.dead and position.distance_to(tower.position) <= data.attack_radius + 0.001
+
+func select_target() -> void:
+	target = null
+	if not tower_source.is_valid():
+		return
+	var best := INF
+	var forward := track.direction_at(route_id, progress)
+	for tower: BattleTower in tower_source.call():
+		if not can_attack(tower):
+			continue
+		# 待确认排序的测试策略：前方优先，再按欧氏距离，平局按塔序号。
+		var offset := tower.position - position
+		var score := offset.length() + (10000.0 if offset.dot(forward) < -0.001 else 0.0)
+		if score < best or (is_equal_approx(score, best) and target != null and tower.name.naturalnocasecmp_to(target.name) < 0):
+			best = score
+			target = tower
+
+func _physics_process(delta: float) -> void:
+	if dead or data == null:
+		return
+	hit_flash = maxf(0.0, hit_flash - delta)
+	scan_time += delta
+	if scan_time >= 1.0 / 30.0:
+		scan_time = fmod(scan_time, 1.0 / 30.0)
+		select_target()
+	# 测试口径：有可攻击塔时停步攻击；隐身只豁免阻挡，不豁免攻击行为。
+	if can_attack(target):
+		cooldown -= delta
+		if cooldown <= 0.0:
+			target.take_damage(data.attack)
+			cooldown = data.attack_interval
+	else:
+		cooldown = data.attack_interval
+		move_along_route(data.speed * delta)
+	queue_redraw()
+
+func move_along_route(distance: float) -> void:
+	blocked = false
+	var remaining := distance
+	while remaining > 0.00001 and not dead:
+		var corner := track.next_corner_progress(route_id, progress)
+		var step := minf(remaining, corner - progress)
+		if step <= 0.00001:
+			arrive()
+			return
+		var direction := track.direction_at(route_id, progress)
+		var permitted := step
+		if not data.ignores_blocking and tower_source.is_valid():
+			for tower: BattleTower in tower_source.call():
+				if not is_instance_valid(tower) or tower.dead:
+					continue
+				var offset := tower.position - position
+				var side := absf(offset.dot(Vector2(-direction.y, direction.x)))
+				var forward := offset.dot(direction)
+				# 塔宽30、敌宽25：横向偏移最多2.5才能完整重合25。
+				# 沿运动轴预扫到接触点，避免大 delta 穿过塔。
+				if side <= BattleTower.HALF_SIZE - HALF_SIZE + 0.001 and forward >= 0.0:
+					var gap := maxf(0.0, forward - BattleTower.HALF_SIZE - HALF_SIZE)
+					if gap <= permitted:
+						permitted = gap
+						blocked = true
+		progress += permitted
+		position = track.sample(route_id, progress)
+		remaining -= permitted
+		if remaining_distance() <= 0.0001:
+			arrive()
+			return
+		if blocked:
+			return
+
+func take_damage(amount: float, special: bool = false) -> void:
+	if dead:
+		return
+	# 测试护甲采用固定减伤；特殊伤害绕过护甲。正式公式待定。
+	var applied := maxf(0.0, amount if special else amount - data.armor)
+	health = maxf(0.0, health - applied)
+	hit_flash = 0.1
+	queue_redraw()
+	if health <= 0.0:
+		dead = true
+		if on_killed.is_valid():
+			on_killed.call(self)
+		queue_free()
+
+func arrive() -> void:
+	if dead:
+		return
+	dead = true
+	if on_arrived.is_valid():
+		on_arrived.call(self)
+	queue_free()
+
+func _draw() -> void:
+	if data == null:
+		return
+	var shade := Color("9ca5ad") if hit_flash <= 0 else Color.WHITE
+	if data.invisible:
+		shade.a = 0.45
+	if data.invisible:
+		draw_rect(Rect2(-12.5,-12.5,25,25), shade, false, 1.5)
+	else:
+		draw_rect(Rect2(-12.5,-12.5,25,25), shade)
+	if data.kind == "B":
+		draw_circle(Vector2.ZERO, 6, Color("22272c"))
+	elif data.kind == "C":
+		draw_line(Vector2(-7,-7), Vector2(7,7), shade, 1.5)
+		draw_line(Vector2(-7,7), Vector2(7,-7), shade, 1.5)
+	else:
+		draw_rect(Rect2(-5,-5,10,10), Color("343b42"))
+	draw_rect(Rect2(-12.5,-17,25*health/data.max_health,2), shade)
