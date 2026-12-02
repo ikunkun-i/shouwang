@@ -1,7 +1,7 @@
 {
   "_schema": "economy/v2",
   "_source": "docs/plan-v2.0-master.docx「两种资源与商店」+ docs/p2-scope.md 第 6 节 + docs/economy-model.md",
-  "_status": "P2 2026-12-02 建立防膨胀模型后重新填值（v1→v2）。带 _source 的字段是策划案明确值，其余是公式推导或合理假设，逐条列在 docs/economy-model.md 第 3 节与第 8 节",
+  "_status": "P2 定稿 v2（2026-12-02）。带 _source 的字段是策划案明确值，其余由 P2 按 docs/economy-model.md 拍板；此后调数值只改本文件，不改代码",
   "_owner": "P2（星辰）",
   "_units": "时间为秒；比例为 0-1 的小数；金额为整数代币或费用",
   "_change_note": "v2 相对 v1 的改动：基地产费 25/3s→15/4s 并加 20 次上限；拆塔退款加「不超过原扣费」上限与手续费位；结算系数 30+0.05/点→60+2.0/点；费用与代币加硬上限；击杀奖励加重复结算防护",
@@ -16,7 +16,7 @@
     "kill_reward_dedupe": true,
     "_kill_reward_dedupe_status": "防护：同一 enemy_id 在一关内只结算一次，挡住 P1 死亡动画重复发信号导致的翻倍",
     "sell_refund_ratio": 0.5,
-    "_sell_refund_status": "假设值：策划案原文「返还比例待定」。取 50% 使「建了拆」净亏一半，见 docs/economy-model.md 第 5 节",
+    "_sell_refund_status": "P2 定稿：50%。策划原文「返还比例待定」，由 P2 按模型定为 50%，使建拆净亏一半，见 docs/economy-model.md 第 5 节",
     "sell_refund_cap_ratio": 1.0,
     "_sell_refund_cap_status": "退款上限：退款额不超过该塔原扣费的 100%，防止把比例调大后建拆套利",
     "sell_refund_fee": 0,
@@ -26,7 +26,7 @@
       "amount": 15,
       "interval": 4.0,
       "max_ticks": 20,
-      "_status": "假设值：策划案只说「基地会产费」。15/4s × 最多 20 次 = 每关封顶 300（产能二档 460），约占一关费用产出的 15%–25%",
+      "_status": "P2 定稿：15/4s，每关最多 20 次 = 封顶 300（产能二档 460），约占一关费用产出的 15%–25%。策划只写「基地会产费」，节奏与上限由 P2 定",
       "_why_cap": "不加次数上限时，玩家拖时间可以把费用刷到无限，这是本模型最主要的膨胀入口"
     }
   },
@@ -42,7 +42,7 @@
     "fail_bonus": 0,
     "max_tokens_per_station": 300,
     "_formula": "tokens_gained = 0（失败时）或 min(max_tokens_per_station, round(clear_base_bonus + base_points × tokens_per_base_point))",
-    "_status": "推导值：策划案只写「按基地剩余点数结算」，未给系数。完美通关第 1 关 = 60 + 20×2 = 100 代币，正好买得起 2 张技能牌或 1 张塔牌；每掉 1 点基地少 2 代币",
+    "_status": "P2 定稿：策划案只写「按基地剩余点数结算」，系数由 P2 定。完美通关第 1 关 = 60 + 20×2 = 100 代币，正好买得起 2 张技能牌或 1 张塔牌；每掉 1 点基地少 2 代币",
     "_why": "v1 的 30+0.05/点只能产出 31 代币，比最便宜的商店商品（50）还低，第 1 关商店是空的（死锁）。改后每关产出 90–140，与商店价格同量级"
   },
 
@@ -88,7 +88,14 @@
       "planning_duration": 115.0
     }
   ],
-  "_stations_note": "base_points 与 base_count 为占位（策划案只说随关卡推进增加）；planning_kills / planning_duration 只给数值自检与模拟用，不参与运行时逻辑，波次定稿后按 data/waves 复核",
-  "_planning_note": "planning_kills 取每关 ×1.35 的线性增长（18→60），保证击杀收入随关数线性增长而不是指数增长"
+  "_stations_note": "base_points 为 P2 定稿（策划只说随关卡推进增加）；planning_kills / planning_duration 是 P1 波次定稿前的经济侧假设，只给自检与模拟用，不参与运行时逻辑，波次定稿后按 data/waves 复核",
+  "_planning_note": "planning_kills 取每关 ×1.35 的线性增长（18→60），保证击杀收入随关数线性增长而不是指数增长。P1 交付真实波次后，这里只做复核校准"
 }
+
+
+
+
+
+
+
 
