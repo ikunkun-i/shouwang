@@ -41,6 +41,14 @@ static func clear_cache() -> void:
 	_cache.clear()
 
 
+## 四舍五入到整数（.5 向上）。
+## 为什么不用 round()：价格乘涨价系数时，1.15、0.15 这类十进制小数在二进制里是
+## 1.1499999…，50 × 1.15 算出来是 57.4999…，round() 会得到 57，而设计意图是 58。
+## 加一个极小量再取整，消掉这个表示误差。
+static func round_half_up(value: float) -> int:
+	return int(floor(value + 0.5 + 0.000001))
+
+
 ## 按 "a/b/c" 路径取子字典，取不到返回空字典。
 static func get_dict(source: Dictionary, path: String, fallback: Dictionary = {}) -> Dictionary:
 	var value: Variant = _walk(source, path)

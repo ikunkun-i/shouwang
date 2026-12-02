@@ -13,6 +13,12 @@ extends Node
 ## 不要依赖收到这条信号——那时场景还不存在。
 
 const ECONOMY_PATH := "res://data/economy.json"
+## 用 preload 而不是全局 class_name：新加的脚本即使没被编辑器重新扫描也能跑，
+## 队友拉分支后直接 --headless 跑测试不会因为 global_script_class_cache 没更新而报错。
+const EconomyConfig := preload("res://scripts/economy/economy_config.gd")
+
+## 配置里查不到某一关时的保守兜底。正常不会走到：stations 由 EconomyConfig 校验过。
+const FALLBACK_STATION_BASE_POINTS := 20
 
 var _config: Dictionary = {}
 var _stations: Array = []
@@ -25,6 +31,10 @@ func _ready() -> void:
 	_config = JsonConfig.load_dict(ECONOMY_PATH)
 	_stations = JsonConfig.get_array(_config, "stations")
 	GameState.total_stations = maxi(_stations.size(), 1)
+
+	# 先注入费用/代币上限，再校验配置：上限会立刻生效，坏配置只报告不阻断。
+	EconomyConfig.apply_limits()
+	EconomyConfig.report()
 
 	SignalBus.station_cleared.connect(_on_station_cleared)
 	SignalBus.station_failed.connect(_on_station_failed)
@@ -111,7 +121,12 @@ func _compute_tokens(cleared: bool) -> int:
 		return JsonConfig.get_int(_config, "settlement/fail_bonus", 0)
 	var bonus := JsonConfig.get_int(_config, "settlement/clear_base_bonus", 0)
 	var per_point := JsonConfig.get_float(_config, "settlement/tokens_per_base_point", 0.0)
-	return int(round(bonus + float(GameState.base_points) * per_point))
+	var gained := JsonConfig.round_half_up(bonus + float(GameState.base_points) * per_point)
+	# 单关上限：防止某关基地点数配错或公式系数被改大后代币暴涨。
+	var cap := JsonConfig.get_int(_config, "settlement/max_tokens_per_station", 0)
+	if cap > 0:
+		gained = mini(gained, cap)
+	return maxi(gained, 0)
 
 
 func _award_tokens(amount: int) -> void:
@@ -129,5 +144,5 @@ func _base_points_for(station_index: int) -> int:
 		if int(station.get("index", -1)) == station_index:
 			return int(station.get("base_points", 0))
 	# 配置里没有这一关（例如关数被改动过），给一个保守值而不是 0：0 会让本关直接失败。
-	push_warning("Settlement: data/economy.json 的 stations 里没有第 %d 关，按 20 点兜底" % station_index)
-	return 20
+	push_warning("Settlement: data/economy.json 的 stations 里没有第 %d 关，按 %d 点兜底" % [station_index, FALLBACK_STATION_BASE_POINTS])
+	return FALLBACK_STATION_BASE_POINTS

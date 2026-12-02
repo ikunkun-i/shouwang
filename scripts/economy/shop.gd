@@ -13,10 +13,16 @@ var _config: Dictionary = {}
 var _offers: Array = []
 var _reroll_count: int = 0
 var _is_open: bool = false
+## D6 降级开关：按《程序组分工方案》表 8，商店出阻塞性缺陷时依次裁掉挑战与重置。
+## 只读配置，改 data/shop/shop.json 的 features 即可，不用改代码。
+var _challenge_enabled: bool = true
+var _reroll_enabled: bool = true
 
 
 func _ready() -> void:
 	_config = JsonConfig.load_dict(SHOP_PATH)
+	_challenge_enabled = JsonConfig.get_bool(_config, "features/challenge_enabled", true)
+	_reroll_enabled = JsonConfig.get_bool(_config, "features/reroll_enabled", true)
 
 
 # ============================================================
@@ -56,12 +62,22 @@ func get_reroll_cost() -> int:
 	return base + step * _reroll_count
 
 
+## 重置功能是否启用（D6 降级开关）。P3 用它决定画不画「重置」按钮。
+func is_reroll_enabled() -> bool:
+	return _reroll_enabled
+
+
+## 挑战入口是否启用（D6 降级开关）。
+func is_challenge_enabled() -> bool:
+	return _challenge_enabled
+
+
 ## 卡牌实际售价 = 基础售价 × 涨价系数。
 func get_price(card_id: StringName) -> int:
 	var base := Cards.get_price(card_id)
 	if base <= 0:
 		return 0
-	return int(round(float(base) * _price_multiplier(GameState.station_index)))
+	return JsonConfig.round_half_up(float(base) * _price_multiplier(GameState.station_index))
 
 
 # ============================================================
@@ -114,6 +130,9 @@ func _buy_offer(card_id: StringName) -> bool:
 ## 出售技能牌，返还售价的固定比例（比例在 data/shop/shop.json）。
 ## 塔牌不能卖：卖掉塔牌等于把已解锁的塔型收回，会把 P1 那边的塔变成"非法存在"。
 func sell_card(card_id: StringName) -> bool:
+	if not _is_open:
+		SignalBus.purchase_failed.emit(&"shop_closed", 0, GameState.tokens)
+		return false
 	var card := Cards.get_card(card_id)
 	if card.is_empty():
 		return false
@@ -125,7 +144,7 @@ func sell_card(card_id: StringName) -> bool:
 		return false
 
 	var ratio := JsonConfig.get_float(_config, "sell_refund_ratio", 0.5)
-	var refund := int(round(float(Cards.get_price(card_id)) * ratio))
+	var refund := JsonConfig.round_half_up(float(Cards.get_price(card_id)) * ratio)
 	if not GameState.remove_card(card_id):
 		return false
 	if refund > 0:
@@ -137,6 +156,9 @@ func sell_card(card_id: StringName) -> bool:
 
 ## 两档全局升级。tier 自动取"当前档位 + 1"，买满了就失败。
 func buy_upgrade(upgrade_id: StringName) -> bool:
+	if not _is_open:
+		SignalBus.purchase_failed.emit(&"shop_closed", 0, GameState.tokens)
+		return false
 	var upgrade := _find_upgrade(upgrade_id)
 	if upgrade.is_empty():
 		SignalBus.purchase_failed.emit(&"unknown_upgrade", 0, GameState.tokens)
@@ -162,9 +184,12 @@ func buy_upgrade(upgrade_id: StringName) -> bool:
 # 重置
 # ============================================================
 
-## 付费重置陈列。返回 false 表示代币不够。
+## 付费重置陈列。返回 false 表示代币不够、次数用尽或功能已被降级关闭。
 func reroll() -> bool:
 	if not _is_open:
+		return false
+	if not _reroll_enabled:
+		SignalBus.purchase_failed.emit(&"feature_disabled", 0, GameState.tokens)
 		return false
 	var cost := get_reroll_cost()
 	var max_rerolls := JsonConfig.get_int(_config, "reroll/max_rerolls", 0)
@@ -182,7 +207,10 @@ func reroll() -> bool:
 
 
 ## 「查看挑战」：策划案只给了入口，没有玩法，这里先把配置原样交给 P3 显示。
+## 降级开关关闭时返回空字典，P3 据此隐藏入口。
 func get_challenge_info() -> Dictionary:
+	if not _challenge_enabled:
+		return {}
 	return JsonConfig.get_dict(_config, "challenge")
 
 
@@ -286,7 +314,7 @@ func get_sellable_cards() -> Array:
 		views.append({
 			"card_id": card_id,
 			"name": Cards.get_display_name(card_id),
-			"refund": int(round(float(Cards.get_price(card_id)) * ratio)),
+			"refund": JsonConfig.round_half_up(float(Cards.get_price(card_id)) * ratio),
 			"card": Cards.get_card_view(card_id),
 		})
 	return views
@@ -302,8 +330,10 @@ func get_panel_state() -> Dictionary:
 		"upgrades": get_upgrade_view_models(),
 		"sellable": get_sellable_cards(),
 		"reroll_cost": get_reroll_cost(),
-		"can_reroll": _is_open and GameState.tokens >= get_reroll_cost(),
+		"can_reroll": _is_open and _reroll_enabled and GameState.tokens >= get_reroll_cost(),
 		"challenge": get_challenge_info(),
+		"challenge_enabled": _challenge_enabled,
+		"reroll_enabled": _reroll_enabled,
 	}
 
 

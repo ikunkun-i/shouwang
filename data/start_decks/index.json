@@ -1,7 +1,7 @@
 {
   "_schema": "start_decks/v1",
   "_source": "docs/plan-v2.0-master.docx 第 1 章表 1（开始游戏：从塔组、技能组、混合组中选择起始牌组，也可跳过选择）",
-  "_status": "三套牌组的名字为策划案给定；具体卡表为占位推断",
+  "_status": "三套牌组的名字为策划案给定；具体卡表为 P2 定稿（2026-12-02）",
   "_owner": "P2（星辰）",
   "_note": "牌组只决定开局持有哪几张牌；塔牌的持有等价于该塔型解锁（见 cards.json 的 tower_type）",
   "skip_option": {
@@ -34,7 +34,7 @@
         "skill_berserk",
         "skill_repair"
       ],
-      "_status": "占位推断：若技能组不带任何塔牌就无塔可建，因此保留基础塔 A；待主策划确认"
+      "_status": "P2 定稿：若技能组不带任何塔牌就无塔可建，因此保留基础塔 A"
     },
     {
       "id": "mixed",
@@ -46,7 +46,10 @@
         "skill_repair",
         "skill_freeze"
       ],
-      "_status": "占位推断：待主策划确认"
+      "_status": "P2 定稿：A+C 两种塔配修理/冰冻，覆盖输出与地块两线"
     }
   ]
 }
+
+
+

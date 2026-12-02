@@ -6,26 +6,52 @@ extends Node
 ##
 ## 铁律：费用与代币是两条轨道。这里只碰 GameState.fee，一行都不碰 GameState.tokens。
 ##
+## 防膨胀（见 docs/economy-model.md 第 5 节）：
+##   1. 每关重置，上一关余额不带入下一关；
+##   2. 基地产费有次数上限，拖时间不能无限刷；
+##   3. 退款 = 造价 × 比例 − 手续费，且不超过造价 × 上限比例（<100%），建拆必亏；
+##   4. 同一 enemy_id 一关只结算一次击杀奖励，挡住重复信号；
+##   5. 余额由 GameState 的 setter 夹在 [0, fee_cap]，不会为负也不会溢出。
+##
 ## 对外接口（P1 / P3 调用）：
 ##   Fee.try_spend(cost, &"build")       建造前扣费，返回 false 表示余额不足，不要建塔
-##   Fee.refund_tower(&"A")              拆塔前算退款并加费，返回实际退回的金额
+##   Fee.get_tower_cost(&"A")            查造价（数据在 data/towers/towers.json）
+##   Fee.get_refund_amount(&"A")         只算退款额，不加费（适配器用）
+##   Fee.refund_tower(&"A")              算退款并加费，返回实际退回金额
 ##   Fee.add_fee(amount, &"bonus")       其它来源加费（预留）
 ##   Fee.can_afford(cost)                只查询不扣费
 
 const ECONOMY_PATH := "res://data/economy.json"
 const TOWERS_PATH := "res://data/towers/towers.json"
-const SHOP_PATH := "res://data/shop/shop.json"
+
+## 配置缺失时的保守回退：宁可少给钱，也不能凭空造钱。
+## 正常值全部来自 data/economy.json，改数值不要改这里。
+const FALLBACK_INITIAL_FEE := 0
+const FALLBACK_KILL_REWARD := 0
+const FALLBACK_REFUND_RATIO := 0.0
+const FALLBACK_REFUND_CAP_RATIO := 1.0
+const FALLBACK_PASSIVE_AMOUNT := 0
+const FALLBACK_PASSIVE_INTERVAL := 0.0
+const FALLBACK_MAX_TICKS := 0
 
 # ---- 配置读出来的值，全部来自 data/，代码里不写死 ----
-var _initial_fee: int = 0
+var _initial_fee: int = FALLBACK_INITIAL_FEE
 var _passive_enabled: bool = false
-var _passive_amount: int = 0
-var _passive_interval: float = 0.0
-var _kill_reward_default: int = 0
-var _sell_refund_ratio: float = 0.0
+var _passive_amount: int = FALLBACK_PASSIVE_AMOUNT
+var _passive_interval: float = FALLBACK_PASSIVE_INTERVAL
+var _passive_max_ticks: int = FALLBACK_MAX_TICKS
+var _kill_reward_default: int = FALLBACK_KILL_REWARD
+var _kill_dedupe: bool = true
+var _sell_refund_ratio: float = FALLBACK_REFUND_RATIO
+var _sell_refund_cap_ratio: float = FALLBACK_REFUND_CAP_RATIO
+var _sell_refund_fee: int = 0
 
 ## 基地产费计时器。只在战斗内有意义：station_started 开启，station_cleared / failed 关闭。
 var _income_timer: Timer
+## 本关已经产了几次费。用于产费次数上限。
+var _passive_ticks: int = 0
+## 本关已经结算过的敌人 id。用于击杀奖励去重。
+var _killed_ids: Dictionary = {}
 
 
 func _ready() -> void:
@@ -40,16 +66,21 @@ func _ready() -> void:
 	SignalBus.station_cleared.connect(_on_station_ended)
 	SignalBus.station_failed.connect(_on_station_ended)
 	SignalBus.enemy_killed.connect(_on_enemy_killed)
+	SignalBus.tower_built.connect(_on_tower_built)
 
 
 func _load_config() -> void:
 	var economy := JsonConfig.load_dict(ECONOMY_PATH)
-	_initial_fee = JsonConfig.get_int(economy, "fee/initial_fee", 0)
+	_initial_fee = JsonConfig.get_int(economy, "fee/initial_fee", FALLBACK_INITIAL_FEE)
 	_passive_enabled = JsonConfig.get_bool(economy, "fee/passive_income/enabled", false)
-	_passive_amount = JsonConfig.get_int(economy, "fee/passive_income/amount", 0)
-	_passive_interval = JsonConfig.get_float(economy, "fee/passive_income/interval", 0.0)
-	_kill_reward_default = JsonConfig.get_int(economy, "fee/kill_reward_default", 50)
-	_sell_refund_ratio = JsonConfig.get_float(economy, "fee/sell_refund_ratio", 0.5)
+	_passive_amount = JsonConfig.get_int(economy, "fee/passive_income/amount", FALLBACK_PASSIVE_AMOUNT)
+	_passive_interval = JsonConfig.get_float(economy, "fee/passive_income/interval", FALLBACK_PASSIVE_INTERVAL)
+	_passive_max_ticks = JsonConfig.get_int(economy, "fee/passive_income/max_ticks", FALLBACK_MAX_TICKS)
+	_kill_reward_default = JsonConfig.get_int(economy, "fee/kill_reward_default", FALLBACK_KILL_REWARD)
+	_kill_dedupe = JsonConfig.get_bool(economy, "fee/kill_reward_dedupe", true)
+	_sell_refund_ratio = JsonConfig.get_float(economy, "fee/sell_refund_ratio", FALLBACK_REFUND_RATIO)
+	_sell_refund_cap_ratio = JsonConfig.get_float(economy, "fee/sell_refund_cap_ratio", FALLBACK_REFUND_CAP_RATIO)
+	_sell_refund_fee = JsonConfig.get_int(economy, "fee/sell_refund_fee", 0)
 
 
 # ============================================================
@@ -76,25 +107,69 @@ func try_spend(cost: int, reason: StringName = &"build") -> bool:
 
 
 ## 加费。reason 用 &"passive" / &"kill" / &"refund" / &"bonus"。
-func add_fee(amount: int, reason: StringName = &"bonus") -> void:
+## 返回实际到账金额：被上限截断时按实际值发信号，界面数字不会和余额对不上。
+func add_fee(amount: int, reason: StringName = &"bonus") -> int:
 	if amount <= 0:
-		return
+		return 0
+	var before := GameState.fee
 	GameState.fee += amount
-	SignalBus.fee_gained.emit(amount, reason)
+	var gained := GameState.fee - before
+	if gained <= 0:
+		return 0
+	SignalBus.fee_gained.emit(gained, reason)
 	SignalBus.fee_changed.emit(GameState.fee)
+	return gained
 
 
-## 拆塔退款：按 towers.json 的造价 × data/economy.json 的比例算。
-## 比例只存在 P2 的数据里，所以由 P2 算，P1 拿返回值去发 tower_sold。
+## 拆塔退款：按 towers.json 的造价 × data/economy.json 的比例算，再减手续费，
+## 最后被「造价 × 上限比例」截断。比例只存在 P2 的数据里，所以由 P2 算。
 ## 返回实际退回的金额；塔型不认识时返回 0 并警告。
 func refund_tower(tower_type: StringName) -> int:
-	var cost := _tower_cost(tower_type)
-	if cost <= 0:
-		push_warning("Fee.refund_tower: 未知塔型 %s，不退款" % tower_type)
+	var refund := get_refund_amount(tower_type)
+	if refund <= 0:
+		push_warning("Fee.refund_tower: 塔型 %s 不可退款（未知塔型或比例为 0）" % tower_type)
 		return 0
-	var refund := int(round(cost * _sell_refund_ratio))
-	add_fee(refund, &"refund")
-	return refund
+	return add_fee(refund, &"refund")
+
+
+## 只算退款额，不加费。给 BuildEconomyBridge 做幂等与上限判断用。
+func get_refund_amount(tower_type: StringName) -> int:
+	var cost := get_tower_cost(tower_type)
+	if cost <= 0:
+		return 0
+	var raw := JsonConfig.round_half_up(float(cost) * _sell_refund_ratio) - _sell_refund_fee
+	var limit := JsonConfig.round_half_up(float(cost) * _sell_refund_cap_ratio)
+	return clampi(raw, 0, limit)
+
+
+## 塔的建造费用。数据来自 data/towers/towers.json；未知塔型返回 0。
+## P1 的 TowerData 里也有一份 cost，两边不一致时以这里（P2 的配置）为准。
+func get_tower_cost(tower_type: StringName) -> int:
+	var towers := JsonConfig.load_dict(TOWERS_PATH)
+	for entry in JsonConfig.get_array(towers, "towers"):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var tower: Dictionary = entry
+		if String(tower.get("id", "")) == String(tower_type):
+			return int(tower.get("cost", 0))
+	return 0
+
+
+## 本关初始费用（给界面/测试看，不要拿来改状态）。
+func get_initial_fee() -> int:
+	return _initial_fee
+
+
+## 单个敌人能提供的击杀费用（P1 传 0 时的兜底值）。
+func get_kill_reward() -> int:
+	return _kill_reward_default
+
+
+## 打满产费上限能拿到的总费用，测试与模拟用。
+func get_passive_cap() -> int:
+	if not _passive_enabled or _passive_max_ticks <= 0:
+		return 0
+	return _passive_amount * _passive_max_ticks
 
 
 # ============================================================
@@ -105,6 +180,8 @@ func _on_station_started(_station_index: int, _base_points: int) -> void:
 	# 新的一关：费用从初始额度重新开始，上一关剩的余额不带过来。
 	GameState.fee = _initial_fee
 	SignalBus.fee_changed.emit(GameState.fee)
+	_passive_ticks = 0
+	_killed_ids.clear()
 	_start_passive_income()
 
 
@@ -114,9 +191,20 @@ func _on_station_ended(_station_index: int) -> void:
 
 
 ## 击杀奖励。reward 是 P1 从 data/enemies 读到的值；传 0 时按 economy.json 的默认值兜底。
-func _on_enemy_killed(_enemy_id: int, reward: int) -> void:
+## 同一个 enemy_id 一关只算一次：P1 若在死亡动画里重复发信号，代币/费用会翻倍。
+func _on_enemy_killed(enemy_id: int, reward: int) -> void:
+	if _kill_dedupe and enemy_id != 0:
+		if _killed_ids.has(enemy_id):
+			push_warning("Fee: 敌人 %d 的击杀奖励重复上报，已忽略" % enemy_id)
+			return
+		_killed_ids[enemy_id] = true
 	GameState.note_enemy_killed()
 	add_fee(reward if reward > 0 else _kill_reward_default, &"kill")
+
+
+## 建塔成功（P1 判定后发的）。这里只记统计，不碰费用（扣费已由 try_spend 完成）。
+func _on_tower_built(_tower_id: int, _tower_type: StringName) -> void:
+	GameState.note_tower_built()
 
 
 # ============================================================
@@ -131,40 +219,13 @@ func _start_passive_income() -> void:
 
 
 func _on_income_tick() -> void:
-	var amount := int(round(_passive_amount * _income_multiplier()))
+	# 次数上限：到点就停，拖时间不能继续刷费。
+	if _passive_max_ticks > 0 and _passive_ticks >= _passive_max_ticks:
+		_income_timer.stop()
+		return
+	# 产能强化只放大当前这一跳，不突破总上限。
+	var amount := int(round(float(_passive_amount) * Shop.get_income_multiplier()))
 	add_fee(maxi(amount, 1), &"passive")
-
-
-## 产能强化（两档全局升级）对产费的加成。数据在 data/shop/shop.json 的 upgrades 里。
-## 找不到配置时返回 1.0，保证不影响基本产费。
-func _income_multiplier() -> float:
-	var tier := GameState.get_upgrade_tier(&"income")
-	if tier <= 0:
-		return 1.0
-	var shop := JsonConfig.load_dict(SHOP_PATH)
-	var upgrades := JsonConfig.get_array(shop, "upgrades")
-	for entry in upgrades:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var upgrade: Dictionary = entry
-		if String(upgrade.get("id", "")) != "income":
-			continue
-		for tier_entry in upgrade.get("tiers", []):
-			if typeof(tier_entry) != TYPE_DICTIONARY:
-				continue
-			var tier_data: Dictionary = tier_entry
-			if int(tier_data.get("tier", 0)) != tier:
-				continue
-			return float(tier_data.get("effect", {}).get("value", 1.0))
-	return 1.0
-
-
-func _tower_cost(tower_type: StringName) -> int:
-	var towers := JsonConfig.load_dict(TOWERS_PATH)
-	for entry in JsonConfig.get_array(towers, "towers"):
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var tower: Dictionary = entry
-		if String(tower.get("id", "")) == String(tower_type):
-			return int(tower.get("cost", 0))
-	return 0
+	_passive_ticks += 1
+	if _passive_max_ticks > 0 and _passive_ticks >= _passive_max_ticks:
+		_income_timer.stop()
