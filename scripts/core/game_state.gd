@@ -13,10 +13,28 @@ extends Node
 # 一、战斗资源（双轨，不能混用）
 # ============================================================
 
+## 资源硬上限。启动时由 EconomyConfig 按 data/economy.json 写入，只防溢出与异常刷值，
+## 不参与平衡：正常一局第 5 关的费用产出约 3400、代币总产出约 600，都远低于上限。
+var fee_cap: int = 9999
+var tokens_cap: int = 99999
+
 ## 战斗内可用费用。来源：初始费用、基地定时产费、击杀奖励、拆塔退款。
-var fee: int = 0
+## 写入经过 setter 夹在 [0, fee_cap]，任何调用方都不可能写出负数或溢出值。
+var fee: int:
+	get:
+		return _fee
+	set(value):
+		_fee = clampi(value, 0, fee_cap)
+var _fee: int = 0
+
 ## 关间代币余额。来源：每关胜利结算；去向：商店买牌、升级、重置。
-var tokens: int = 0
+## 同样经过 setter 夹在 [0, tokens_cap]。
+var tokens: int:
+	get:
+		return _tokens
+	set(value):
+		_tokens = clampi(value, 0, tokens_cap)
+var _tokens: int = 0
 
 # ============================================================
 # 二、关卡进度

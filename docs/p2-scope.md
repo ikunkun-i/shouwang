@@ -118,12 +118,17 @@
 
 ```gdscript
 # ── P1：建造 ────────────────────────────────────────────
-# 建造前扣费。返回 false 表示余额不足，不要建塔。
+# 推荐：把 BuildSystem 的两个 Callable 槽接到 P2 的适配器（建塔扣费 / 拆塔退款都自动处理）
+const BuildEconomyBridge := preload("res://scripts/economy/build_economy_bridge.gd")
+BuildEconomyBridge.attach($BuildSystem)   # 在战斗场景 _ready 里调一次
+
+# 不接适配器、手动扣费时：
 if not Fee.try_spend(tower_cost, &"build"):
     return
 
 # ── P1：拆塔 ────────────────────────────────────────────
-# 退款由 P2 算（比例是 P2 的数据，P1 不该知道），拿到返回值后再发信号。
+# 退款由 P2 算（比例是 P2 的数据，P1 不该知道）。接适配器时 P1 不需要自己调这段；
+# 手动实现时先用 get_refund_amount 算，再 add_fee，最后发信号。
 var refund := Fee.refund_tower(&"A")
 SignalBus.tower_sold.emit(tower_id, refund)
 
@@ -244,16 +249,16 @@ Shop.get_panel_state()          # 商店面板一次刷新全都要：# 一个�
 | 陈列 | 3 张塔牌 + 2 张技能牌 | 槽位数定稿 |
 | 技能牌售价 | 一律 | 50 代币（暂定） |
 | 塔牌售价 | 策划案未给 | 占位：A 100 / B 75 / C 150（= 建造费用） |
-| 两档升级 | 全局增益，第二档更贵 | 占位：火力 60 / 130；产能 50 / 110 |
-| 重置商店 | 付费 | 占位：首次 20，每次 +10，进新关重置 |
-| 出售卡牌 | 返还 | 占位：售价的 50% |
-| 涨价 | 第二大关起 | 占位：每关 +15% |
+| 两档升级 | 全局增益，第二档更贵 | 占位：火力 60 / 130；产能 50 / 110（不乘涨价） |
+| 重置商店 | 付费 | 首次 20，每次 +10，每关 ≤3 次，进新关重置 |
+| 出售卡牌 | 返还 | 售价（基础价）的 50%，不随涨价上涨 |
+| 涨价 | 第二大关起 | 每关 +15%，封顶 ×1.75 |
 
 **塔牌槽的特殊规则**：塔牌的效果是「解锁塔型」，所以**已解锁的塔型不再上架**。后果是——
 选了「塔组」开局（A/B/C 全解锁）时，商店的 3 个塔牌槽会是空的；选「技能组」或「跳过」开局时才有 B、C 可买。
 P3 画面板时把空槽画成空位即可，不要补货。
 
-## 6.6 已实现（2026-11-28，分支 `feat/p2-economy`）
+## 6.6 已实现（2026-12-02，分支 `feat/p2-economy`）
 
 | 文件 | 内容 | 验证 |
 | --- | --- | --- |
@@ -265,29 +270,36 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | `scripts/economy/shop.gd` | 陈列、买卖、重置、两档升级、涨价；另给 P3 的 `get_panel_state()` 一次性面板数据 | 通过 |
 | `scripts/cards/card_db.gd` | 牌库、起始牌组、技能牌合法性预检与请求；另给 P3 的 `get_start_deck_options()` / `get_hand_view()` / `get_card_view()` | 通过 |
 | `scripts/cards/skill_effects.gd` | 六张技能牌的数值算法：`apply_tower_skill()`（A 100→130、C 特殊 350→455、间隔减半、范围 3 格宽 / 4×4）、`repair_plan()`（28 跳 700 点）、`slow_multiplier()`、`poison_profile()`、`area_offsets()`、`combine_multiplier()`（同类取更强不叠乘） | 通过 |
-| `data/economy.json`、`data/cards/cards.json`、`data/shop/shop.json`、`data/start_decks/index.json` | 全部占位数值 | 通过 |
+| `data/economy.json`、`data/cards/cards.json`、`data/shop/shop.json`、`data/start_decks/index.json` | 数值 v2：结算 60+2.0/点、产费 15/4s 上限 20 次、退款 50% 且不超原扣费、资源硬上限、涨价封顶 1.75 | 通过 |
+| `scripts/economy/economy_config.gd` | 启动时的配置校验层（必填字段、类型、比例范围、档位递增、卡牌/塔型/牌组交叉引用、波次文件），并注入费用/代币上限 | 通过，0 错误 2 警告（缺 wave_02/03） |
+| `scripts/economy/build_economy_bridge.gd` | P1 `BuildSystem.debit/refund` 的适配器：扣费、退款幂等、退款不超过累计扣费、未知塔型拒绝 | 通过（7 条断言） |
+| `docs/economy-model.md` | 经济模型：公式、参数来源、防膨胀机制、五关模拟、问题清单 | 文档 |
 
-回归方式：工程里有 26 组冒烟断言（扣费、退款、结算、重复结算、商店买卖、重置、两档升级、出售、
-技能牌预检与退回、跳过牌组、推进关卡、牌组选项、商店面板状态、升级满级、手牌视图、
-以及六张技能牌的数值算法），在 `feat/p2-economy` 分支上跑
-`godot --headless --path . res://.tmp/smoke.tscn` 全绿。该测试脚本不入库。
+回归方式：工程里有 33 组冒烟断言（原 26 组 + 配置校验、数值集中、击杀去重、资源上下限、D6 开关与重置上限、第二关涨价、适配器幂等/上限），在 `feat/p2-economy` 分支上跑
+`godot --headless --path . res://.tmp/smoke.tscn` 全绿；经济模拟跑 `res://.tmp/econ_sim.tscn`。两个测试脚本都不入库。
 
 ## 7. 待定项（拍板前不许自己填死）
 
-| 项 | 影响 | 我的占位 |
-| --- | --- | --- |
-| 拆塔返还比例 | `sell_refund_ratio` | 50% |
-| 每小关初始费用 | `initial_fee` | 100 |
-| 基地产费节奏 | `passive_income` | 每 3 秒 25 |
-| 代币结算公式 | `settlement` | 通关基础 30 + 剩余点数 ×0.05 |
-| 各关基地点数与基地数量 | `stations` | 20/25/30/35/40，基地数 1→2 |
-| 塔牌售价 | `cards.json` | 同建造费用 |
-| 两档升级的具体增益与价格 | `shop.json > upgrades` | 见 6.5 |
-| 加攻击范围的持续时间与 4×4 方阵偏移 | `cards.json` | 25 秒，居中 |
-| 毒气是否敌我同伤、是否保留 | `cards.json` | 按策划案：同伤、保留 |
-| 隐身敌人面对多塔的选择顺序 | P1 的索敌 | 不归我 |
+| 项 | 影响 | 2026-12-02 取值 | 状态 |
+| --- | --- | --- | --- |
+| 拆塔返还比例 | `fee/sell_refund_ratio` | 50%（另有不超原扣费的上限） | 待拍板 |
+| 拆塔手续费 | `fee/sell_refund_fee` | 0 | 待拍板 |
+| 每小关初始费用 | `fee/initial_fee` | 100 | 待拍板 |
+| 基地产费节奏与上限 | `fee/passive_income` | 15 / 4s，每关 ≤20 次 | 待拍板 |
+| 代币结算公式 | `settlement` | 60 + 剩余点数 ×2.0，单关 ≤300 | 待拍板 |
+| 各关基地点数与基地数量 | `stations` | 20/25/30/35/40，基地数 1→2 | 待拍板 |
+| 塔牌售价 | `cards.json` | 同建造费用（75/100/150） | 待拍板 |
+| 两档升级的具体增益与价格 | `shop.json > upgrades` | 见 6.5，不乘涨价 | 待拍板 |
+| 重置商店价格与次数 | `shop.json > reroll` | 20 起、每次 +10、每关 ≤3 次 | 待拍板 |
+| 第二关起涨价曲线 | `shop.json > price_inflation` | +15%/关，封顶 1.75 | 待拍板 |
+| 每关击杀数与时长（模拟用） | `stations.planning_*` | 18/24/33/44/60，75–115 秒 | 待 P1 波次定稿 |
+| D6 降级开关 | `shop.json > features` | 挑战、重置都可关 | 机制已就绪 |
+| 加攻击范围的持续时间与 4×4 方阵偏移 | `cards.json` | 25 秒，居中 | 待拍板 |
+| 毒气是否敌我同伤、是否保留 | `cards.json` | 按策划案：同伤、保留 | 待拍板 |
+| 隐身敌人面对多塔的选择顺序 | P1 的索敌 | 不归我 | 不归我 |
 
 **规则**：以上任何一项被拍板后，只改 `data/` 里的值 + 本表的状态，不改代码结构。
+完整推导、模拟曲线与假设理由见 `docs/economy-model.md`。
 
 ## 8. 里程碑（对齐分工方案的 D4 / D5 / D8 硬卡点）
 

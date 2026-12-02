@@ -1,62 +1,94 @@
 {
-  "_schema": "economy/v1",
-  "_source": "docs/plan-v2.0-master.docx 第 2 章「两种资源与商店」+ docs/p2-scope.md 第 6 节",
-  "_status": "P2 起草 2026-11-28；标「策划案给定」的是原文口径，其余为占位，待主策划确认",
+  "_schema": "economy/v2",
+  "_source": "docs/plan-v2.0-master.docx「两种资源与商店」+ docs/p2-scope.md 第 6 节 + docs/economy-model.md",
+  "_status": "P2 2026-12-02 建立防膨胀模型后重新填值（v1→v2）。带 _source 的字段是策划案明确值，其余是公式推导或合理假设，逐条列在 docs/economy-model.md 第 3 节与第 8 节",
   "_owner": "P2（星辰）",
   "_units": "时间为秒；比例为 0-1 的小数；金额为整数代币或费用",
+  "_change_note": "v2 相对 v1 的改动：基地产费 25/3s→15/4s 并加 20 次上限；拆塔退款加「不超过原扣费」上限与手续费位；结算系数 30+0.05/点→60+2.0/点；费用与代币加硬上限；击杀奖励加重复结算防护",
+
   "fee": {
     "initial_fee": 100,
-    "_initial_fee_status": "占位：策划案只说「每小关有初始费用」，未给数值",
+    "_initial_fee_status": "推导值：够开 1 座 A 塔（100）或 1 座 B 塔（75）再留 25 机动，保证首波前必须做一次建造决策",
+    "max_fee": 9999,
+    "_max_fee_status": "安全上限：远高于任何一关的现实产出（第 5 关约 3400），只用于防溢出与防异常刷费",
+    "kill_reward_default": 50,
+    "_kill_reward_source": "策划案明确：每击杀一名敌人获得 50 点战斗费用",
+    "kill_reward_dedupe": true,
+    "_kill_reward_dedupe_status": "防护：同一 enemy_id 在一关内只结算一次，挡住 P1 死亡动画重复发信号导致的翻倍",
+    "sell_refund_ratio": 0.5,
+    "_sell_refund_status": "假设值：策划案原文「返还比例待定」。取 50% 使「建了拆」净亏一半，见 docs/economy-model.md 第 5 节",
+    "sell_refund_cap_ratio": 1.0,
+    "_sell_refund_cap_status": "退款上限：退款额不超过该塔原扣费的 100%，防止把比例调大后建拆套利",
+    "sell_refund_fee": 0,
+    "_sell_refund_fee_status": "手续费位：默认 0；拍板需要时可设成固定扣减，退款 = max(0, round(造价×比例) - 手续费)",
     "passive_income": {
       "enabled": true,
-      "amount": 25,
-      "interval": 3.0,
-      "_status": "占位：策划案只说「战斗中基地会产费」，未给节奏",
-      "_note": "由 fee_system 在战斗场景内计时发放；离开战斗场景自动停止"
-    },
-    "kill_reward_default": 50,
-    "_kill_reward_status": "策划案给定：每击杀一名敌人获得 50 点战斗费用",
-    "sell_refund_ratio": 0.5,
-    "_sell_refund_status": "待定：策划案原文「返还比例待定」，这里是占位；拍板后只改这个数"
+      "amount": 15,
+      "interval": 4.0,
+      "max_ticks": 20,
+      "_status": "假设值：策划案只说「基地会产费」。15/4s × 最多 20 次 = 每关封顶 300（产能二档 460），约占一关费用产出的 15%–25%",
+      "_why_cap": "不加次数上限时，玩家拖时间可以把费用刷到无限，这是本模型最主要的膨胀入口"
+    }
   },
+
+  "tokens": {
+    "max_tokens": 99999,
+    "_status": "安全上限：只用于防溢出，正常一局总产出约 600"
+  },
+
   "settlement": {
-    "clear_base_bonus": 30,
-    "tokens_per_base_point": 0.05,
+    "clear_base_bonus": 60,
+    "tokens_per_base_point": 2.0,
     "fail_bonus": 0,
-    "_formula": "tokens_gained = 0（失败时）或 round(clear_base_bonus + base_points × tokens_per_base_point)",
-    "_status": "占位：策划案只写「按基地剩余点数结算代币」，未给公式"
+    "max_tokens_per_station": 300,
+    "_formula": "tokens_gained = 0（失败时）或 min(max_tokens_per_station, round(clear_base_bonus + base_points × tokens_per_base_point))",
+    "_status": "推导值：策划案只写「按基地剩余点数结算」，未给系数。完美通关第 1 关 = 60 + 20×2 = 100 代币，正好买得起 2 张技能牌或 1 张塔牌；每掉 1 点基地少 2 代币",
+    "_why": "v1 的 30+0.05/点只能产出 31 代币，比最便宜的商店商品（50）还低，第 1 关商店是空的（死锁）。改后每关产出 90–140，与商店价格同量级"
   },
+
   "stations": [
     {
       "index": 0,
       "name": "第 1 站",
       "base_points": 20,
-      "base_count": 1
+      "base_count": 1,
+      "planning_kills": 18,
+      "planning_duration": 75.0
     },
     {
       "index": 1,
       "name": "第 2 站",
       "base_points": 25,
-      "base_count": 1
+      "base_count": 1,
+      "planning_kills": 24,
+      "planning_duration": 85.0
     },
     {
       "index": 2,
       "name": "第 3 站",
       "base_points": 30,
-      "base_count": 2
+      "base_count": 2,
+      "planning_kills": 33,
+      "planning_duration": 95.0
     },
     {
       "index": 3,
       "name": "第 4 站",
       "base_points": 35,
-      "base_count": 2
+      "base_count": 2,
+      "planning_kills": 44,
+      "planning_duration": 105.0
     },
     {
       "index": 4,
       "name": "第 5 站",
       "base_points": 40,
-      "base_count": 2
+      "base_count": 2,
+      "planning_kills": 60,
+      "planning_duration": 115.0
     }
   ],
-  "_stations_note": "占位：策划案只说「随关卡推进，难度和基地数量增加」，未给具体数与总关数。total_stations 取本数组长度"
+  "_stations_note": "base_points 与 base_count 为占位（策划案只说随关卡推进增加）；planning_kills / planning_duration 只给数值自检与模拟用，不参与运行时逻辑，波次定稿后按 data/waves 复核",
+  "_planning_note": "planning_kills 取每关 ×1.35 的线性增长（18→60），保证击杀收入随关数线性增长而不是指数增长"
 }
+
