@@ -22,3 +22,17 @@ visual_check.gd 加 -- --level2 可保存实际渲染截图到 /tmp/shouwang-lev
 
 团队现有 EconomyConfig 会提示 data/waves/wave_02.json、wave_03.json 缺失。
 本关使用 scripts/data/level2_wave_*.tres 独立测试资源；未为消除提示而修改P2/P3文件。
+
+追加：塔位点击验收
+F6启动第二关，先F清空预放塔，再G开启点击放置；点击左侧道路中部空塔位（战场局部坐标0,0）出现B型白模。
+再次点击同处不会重复建塔；点地图外不建塔，Output打印 outside_slot；重叠位打印 overlap，已占用位打印 occupied。
+地图原生30单位塔位没有互相重叠的正常格，placement_click_test.gd会注入相距20单位的异常塔位验证重叠拒绝。
+G模式仅准备阶段可用，不扣费且不发布购买事实；正式try_build仍仅调用P2的debit。
+placement_test.gd验证22项：距离吸附、占用、跨ID重叠、禁建格、释放复用、扣费时机及同步重入。
+placement_click_test.gd在实际窗口验证4项点击结果，截图/tmp/shouwang-level2-placement.png。
+
+交给P3：BuildSystem.placement_result是P1新增的本地Resource结果对象，使用Resource自带changed。
+reason为空表示放置成功；非空包含outside_slot/occupied/overlap/blocked/no_facing/invalid_kind/economy_unavailable/payment_rejected。
+point是战场局部坐标，P3需转换至UI坐标后显示红色提示；该对象不是已冻结的正式跨域接口。
+群里待确认：请P3确认非法建造结果的接线方式；P1已提供位置与原因，红色显示由P3实现，不改SignalBus。
+本PR不新增攻击表现、音效或数值平衡；现有战斗验证保持原结果。

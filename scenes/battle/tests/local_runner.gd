@@ -17,6 +17,7 @@ var font: Font
 var result := ""
 var selected: BattleTower
 var use_defenses := true
+var placement_mode := false
 var event_lines: Array[String] = []
 
 func _ready() -> void:
@@ -25,6 +26,9 @@ func _ready() -> void:
 		# 复用团队已有LFS字体，不新增素材，也不依赖本机系统字体。
 		font = load("res://assets/font/NotoSansSC-Regular.otf") as Font
 	events.changed.connect(refresh_diagnostics)
+	build.placement_result.changed.connect(func():
+		print("[P1 PLACEMENT] ", build.placement_result.point, " reason=", build.placement_result.reason)
+	)
 	build.track = track
 	build.tower_parent = battlefield
 	build.enemy_source = director.live_enemies
@@ -86,6 +90,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			restart(true)
 		KEY_F:
 			restart(false)
+		KEY_G:
+			placement_mode = not placement_mode
+			queue_redraw()
 		KEY_T:
 			Engine.time_scale = 4.0 if Engine.time_scale < 2.0 else 1.0
 			queue_redraw()
@@ -103,6 +110,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		selected = null
 		var point := battlefield.get_local_mouse_position()
+		if placement_mode and not director.running:
+			# 独立点击验收只放 B 型白模，不走购买、不模拟费用、不添加攻击表现。
+			build.place_fixture(point, TowerData.make("B"))
+			queue_redraw()
+			return
 		for tower in build.live_towers():
 			if tower.position.distance_to(point) <= 18.0:
 				selected = tower
@@ -118,7 +130,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(48,49), "守望  /  " + level_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, pale)
 	draw_string(font, Vector2(48,79), "P1 独立战斗验收 · 几何白模 · 30 单位 / 格", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, muted)
 	draw_string(font, Vector2(780,47), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, pale)
-	draw_string(font, Vector2(780,75), "%s   /   %.0f× 测试速度" % [mode, Engine.time_scale], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
+	draw_string(font, Vector2(780,75), "%s / %.0f× / 点击放置:%s" % [mode, Engine.time_scale, "开" if placement_mode else "关"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
 	draw_line(Vector2(48,101), Vector2(1232,101), Color("343d45"))
 	draw_string(font, Vector2(48,137), "撤离点 / 基地", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
 	draw_string(font, Vector2(1000,137), "敌方入口 / 旗帜", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
@@ -128,7 +140,7 @@ func _draw() -> void:
 		draw_string(font, p+label_offset, "基地 %d" % (i+1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pale)
 	draw_line(Vector2(48,609), Vector2(1232,609), Color("343d45"))
 	draw_string(font, Vector2(48,642), "空格  开始波次     R  重置预放塔     F  无防御测试     T  切换 1× / 4×", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, pale)
-	draw_string(font, Vector2(48,672), "点击塔查看基础范围。只验证战斗；费用、退款、卡牌与正式界面未接入。", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
+	draw_string(font, Vector2(48,672), "G 切换点击放置测试（仅准备阶段）；不接费用。非法原因输出日志，红色提示归 P3。", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
 	draw_string(font, Vector2(850,642), "最近事实 / %s" % (event_lines[-1] if not event_lines.is_empty() else "等待开始"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
 	draw_string(font, Vector2(850,672), "击杀 %d  /  漏怪 %d" % [director.killed,director.leaked], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
 	if is_instance_valid(selected) and not selected.dead:

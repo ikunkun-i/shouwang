@@ -62,11 +62,15 @@ func next_corner_progress(route_id: int, progress: float, variant: StringName = 
 	return distance
 
 func nearest_slot(point: Vector2) -> int:
-	# 用距离容差吸附，不用贴图像素或浮点精确相等。
+	# 容差内选最近中心，避免重叠容差区先匹配到更远的塔位。
+	var best := -1
+	var distance := SNAP_TOLERANCE + 0.0001
 	for index in range(slots.size()):
-		if point.distance_to(slots[index]) <= SNAP_TOLERANCE:
-			return index
-	return -1
+		var current := point.distance_to(slots[index])
+		if current <= SNAP_TOLERANCE and current < distance:
+			distance = current
+			best = index
+	return best
 
 func is_available(slot_id: int) -> bool:
 	return slot_id >= 0 and slot_id < slots.size() and not occupied.has(slot_id)
