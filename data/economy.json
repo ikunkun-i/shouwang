@@ -1,7 +1,7 @@
 {
   "_schema": "economy/v3",
   "_source": "docs/plan-v2.0-master.docx「两种资源与商店」+ docs/p2-scope.md 第 6 节 + docs/economy-model.md",
-  "_status": "P2 定稿 v2（2026-12-02）。带 _source 的字段是策划案明确值，其余由 P2 按 docs/economy-model.md 拍板；此后调数值只改本文件，不改代码",
+  "_status": "P2 定稿 v3（2026-12-03）。带 _source 的字段是策划案/手稿明确值，其余由 P2 按 docs/economy-model.md 拍板；此后调数值只改本文件，不改代码",
   "_owner": "P2（星辰）",
   "_units": "时间为秒；比例为 0-1 的小数；金额为整数代币或费用",
   "_change_note": "v3 相对 v2 的改动（2026-12-03 策划手稿）：结算改为「每基地 3 点、1 点=1 代币」；商店价格整体缩到 1–10；不涨价；击杀奖励改按敌人强度；两档升级改塔体强化（另见 shop.json）",
@@ -12,7 +12,7 @@
     "max_fee": 9999,
     "_max_fee_status": "安全上限：远高于任何一关的现实产出（第 5 关约 3400），只用于防溢出与防异常刷费",
     "kill_reward_default": 50,
-    "_kill_reward_source": "兜底值：2026-12-03 主策划改为「击杀所得按敌人强度决定」，实际奖励在 data/enemies/enemies.json 的 reward_fee（A 50 / B 45 / C 65）；这里是查不到类型时的保底，仍是策划案原来的 50",
+    "_kill_reward_source": "兜底值：查不到敌人类型或类型配置缺失时用 50。实际奖励由 kill_reward 的公式按敌人面板自动算（2026-12-03 主策划：击杀所得按敌人强度决定）",
     "kill_reward_dedupe": true,
     "_kill_reward_dedupe_status": "防护：同一 enemy_id 在一关内只结算一次，挡住 P1 死亡动画重复发信号导致的翻倍",
     "sell_refund_ratio": 0.5,
@@ -26,9 +26,33 @@
       "amount": 15,
       "interval": 4.0,
       "max_ticks": 20,
-      "_status": "P2 定稿：15/4s，每关最多 20 次 = 封顶 300（产能二档 460），约占一关费用产出的 15%–25%。策划只写「基地会产费」，节奏与上限由 P2 定",
+      "_status": "P2 定稿：15/4s，每关最多 20 次 = 封顶 300，约占一关费用产出的 15%–25%。策划只写「基地会产费」，节奏与上限由 P2 定；产能强化已按 2026-12-03 口径删除",
       "_why_cap": "不加次数上限时，玩家拖时间可以把费用刷到无限，这是本模型最主要的膨胀入口"
     }
+  },
+
+  "kill_reward": {
+    "mode": "auto",
+    "_mode_note": "auto=按面板公式算；table=用 data/enemies 里手填的 reward_fee；auto_with_override=reward_fee>0 时优先手填，否则按公式",
+    "base_reward": 50.0,
+    "_base_note": "基准：以 A 普通（血量 700、速度 1、无特殊）为 50",
+    "reference_hp": 700.0,
+    "reference_speed": 1.0,
+    "hp_weight": 1.0,
+    "_hp_weight_note": "血量权重：1.0 = 奖励与血量成正比；调大更偏向高血量敌人",
+    "speed_weight": 0.0,
+    "_speed_weight_note": "速度权重：默认 0（策划说的强度目前由血量和特殊能力体现）；若想让快怪更值钱，调到 0.3–0.5",
+    "threat_bonus": {
+      "stealth": 0.3,
+      "ranged": 0.2,
+      "unblockable": 0.1,
+      "_note": "不可索敌 +30%、远程（攻击半径>1 格）+20%、不可阻挡 +10%（隐身已含不可阻挡，不重复加）"
+    },
+    "max_threat": 1.5,
+    "round_to": 5,
+    "min_reward": 20,
+    "max_reward": 200,
+    "_status": "2026-12-03 主策划：击杀费用按敌人强度，不写死。当前公式算出 A 50 / B 45 / C 65；改敌人血量或特殊能力后奖励自动跟着变，不用改表"
   },
 
   "tokens": {
