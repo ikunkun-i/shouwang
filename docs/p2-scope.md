@@ -25,7 +25,7 @@
 | E7 | 商店服务：两档塔体强化（第二档更贵且更划算）、查看挑战、付费重置、出售卡牌 | 同上 | 定稿（价格占位） |
 | E8 | 进入第二大关后商店价格略有上涨 | `data/shop/shop.json > price_inflation` | 曲线占位 |
 | E9 | 技能牌售价一律暂定 50 代币 | `data/cards/cards.json` | 暂定 |
-| E10 | 塔牌效果是「解锁塔型」（A 为基础塔恒解锁，塔牌主要用于 B/C），不是一次性放置 | `scripts/cards/card_db.gd`、`GameState.unlocked_towers` | 定稿 |
+| E10 | 塔牌是「免费放置券」：用一张牌建一座对应塔、消耗牌、不扣费用（2026-12-03 策划口径）；三种塔平时用费用也能建 | `scripts/cards/card_db.gd`、`GameState.unlocked_towers` | 定稿 |
 | E11 | 起始牌组三套（塔组 / 技能组 / 混合组），可跳过；跳过只给 1 种基础炮台（A） | `data/start_decks/`、`scripts/economy/shop.gd > start_run_from_deck` | 定稿 |
 | E12 | 四张塔技能牌：加攻击力 / 加攻击范围 / 狂暴 / 修理 | `data/cards/cards.json`、`scripts/cards/skill_effects.gd` | 定稿 |
 | E13 | 两张地块技能：冰冻 / 毒气 | 同上 | 毒气待调整 |
@@ -120,6 +120,8 @@
 ```gdscript
 # ── P1：建造 ────────────────────────────────────────────
 # 推荐：把 BuildSystem 的两个 Callable 槽接到 P2 的适配器（建塔扣费 / 拆塔退款都自动处理）
+# 用塔牌建塔时改调 debit_with_card：消耗牌、不扣费用（牌已经在商店用代币买过）
+#   bridge.debit_with_card(card_id, stats) -> bool
 const BuildEconomyBridge := preload("res://scripts/economy/build_economy_bridge.gd")
 BuildEconomyBridge.attach($BuildSystem)   # 在战斗场景 _ready 里调一次
 
@@ -303,6 +305,7 @@ Shop.get_panel_state()          # 商店面板一次刷新全都要：# 一个�
 | 代币结算公式 | `settlement` | 剩余基地点数 ×1（每基地 3 点，1 点 = 1 代币） | 已定稿（2026-12-03） |
 | 各关基地点数与基地数量 | `stations` | 每基地 3 点，本关合计 3/3/6/6/6，基地数 1→2 | 已定稿（2026-12-03） |
 | 塔牌售价 | `cards.json` | A3 / B2 / C5 代币 | 已定稿（2026-12-03 重定价） |
+| 塔牌作用 | `Cards.consume_tower_card()` / `BuildEconomyBridge.debit_with_card()` | 消耗一张塔牌免费建一座对应塔，不扣费用；平时建塔仍花费用 | 已定稿（2026-12-03） |
 | 两档升级的具体增益与价格 | `shop.json > upgrades` | 塔攻击/生命/攻速 +10% / +30%，3 / 7 代币 | 已定稿（2026-12-03 手稿） |
 | 重置商店价格与次数 | `shop.json > reroll` | 1 起、每次 +1、每关 ≤3 次 | 已定稿 |
 | 第二关起涨价曲线 | `shop.json > price_inflation` | 不涨价（step=0） | 已定稿（2026-12-03 手稿） |
@@ -388,6 +391,7 @@ GameState.tokens                # 当前总代币
 2. 有没有把数值**写死在代码里**（应该在 `data/`）？
 3. 有没有**跨轨**（用代币补费用、用费用买牌）？
 4. 有没有**改已冻结的信号名或字段名**？
+
 
 
 

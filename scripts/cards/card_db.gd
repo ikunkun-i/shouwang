@@ -208,6 +208,27 @@ func apply_start_deck(deck_id: StringName) -> void:
 		grant_card(StringName(String(raw_id)))
 
 
+## 用一张塔牌免费建一座塔：消耗这张牌、不扣费用（2026-12-03 策划口径）。
+## 返回 true 表示牌已消耗，P1 可以直接建塔、不要再调 Fee.try_spend。
+## tower_type 用于校验这张牌和要建的塔型是否一致；传 &"" 表示不校验。
+func consume_tower_card(card_id: StringName, tower_type: StringName = &"") -> bool:
+	var card := get_card(card_id)
+	if card.is_empty():
+		push_warning("Cards.consume_tower_card: 未知卡牌 %s" % card_id)
+		return false
+	if String(card.get("kind", "")) != "tower":
+		push_warning("Cards.consume_tower_card: %s 不是塔牌" % card_id)
+		return false
+	if tower_type != &"" and StringName(String(card.get("tower_type", ""))) != tower_type:
+		push_warning("Cards.consume_tower_card: %s 不能建 %s 塔" % [card_id, tower_type])
+		return false
+	if not GameState.has_card(card_id):
+		push_warning("Cards.consume_tower_card: 手里没有 %s" % card_id)
+		return false
+	_consume_card(card_id)
+	return true
+
+
 ## 发一张牌到玩家手里。塔牌同时解锁对应塔型。
 ## Shop 买牌也走这里，保证"发牌 + 解锁"永远成对发生。
 func grant_card(card_id: StringName) -> void:
@@ -294,5 +315,6 @@ func _tower_attack(tower_type: StringName) -> int:
 		if String(tower.get("id", "")) == String(tower_type):
 			return int(tower.get("attack", 0))
 	return 0
+
 
 

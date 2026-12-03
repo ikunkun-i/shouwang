@@ -28,6 +28,8 @@ var _spent_by_type: Dictionary = {}
 var _refunded_by_type: Dictionary = {}
 ## 已经退过款的塔实例 id，防重复退款。
 var _refunded_towers: Dictionary = {}
+## 用塔牌免费建的塔数量（按塔型）。这些塔拆掉不退费用，因为建的时候没扣费。
+var _card_built_by_type: Dictionary = {}
 
 
 ## 把本适配器挂到 P1 的 BuildSystem 节点上，返回适配器实例（别让它被回收，脱手后 Callable 会失效）。
@@ -72,6 +74,20 @@ func debit(stats: Variant) -> bool:
 	return true
 
 
+## 用塔牌免费建塔：消耗手里的一张塔牌，不扣费用（2026-12-03 策划口径）。
+## 返回 true 后 P1 直接建塔，不要再调 Fee.try_spend / debit。
+## 牌与塔型对不上、手里没有这张牌时返回 false。
+func debit_with_card(card_id: StringName, stats: Variant) -> bool:
+	var tower_type := _read_tower_type(stats)
+	if tower_type == "":
+		push_error("BuildEconomyBridge.debit_with_card: 读不到塔型")
+		return false
+	if not Cards.consume_tower_card(card_id, StringName(tower_type)):
+		return false
+	_card_built_by_type[tower_type] = int(_card_built_by_type.get(tower_type, 0)) + 1
+	return true
+
+
 ## 退款回调。P1 在拆除前调用；返回 false 表示不退款，P1 不得释放塔位。
 func refund(tower: Variant) -> bool:
 	var tower_type := _read_tower_type(tower)
@@ -83,6 +99,13 @@ func refund(tower: Variant) -> bool:
 	if instance_id != 0 and _refunded_towers.has(instance_id):
 		push_warning("BuildEconomyBridge.refund: 塔 %d 已经退过款，忽略重复调用" % instance_id)
 		return false
+
+	# 用塔牌免费建的塔：拆掉允许，但没有费用可退（当初没扣费）。
+	if int(_card_built_by_type.get(tower_type, 0)) > 0:
+		_card_built_by_type[tower_type] = int(_card_built_by_type[tower_type]) - 1
+		if instance_id != 0:
+			_refunded_towers[instance_id] = true
+		return true
 
 	var spent := int(_spent_by_type.get(tower_type, 0))
 	var refunded := int(_refunded_by_type.get(tower_type, 0))
@@ -109,6 +132,7 @@ func reset_ledger() -> void:
 	_spent_by_type.clear()
 	_refunded_by_type.clear()
 	_refunded_towers.clear()
+	_card_built_by_type.clear()
 
 
 ## 只读自查：{spent: {...}, refunded: {...}, towers: N}。给测试和排查用。
@@ -172,3 +196,5 @@ func _instance_id_of(source: Variant) -> int:
 	if not is_instance_valid(obj):
 		return 0
 	return obj.get_instance_id()
+
+
