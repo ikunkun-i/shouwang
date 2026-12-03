@@ -52,6 +52,9 @@ func _ready() -> void:
 func start_run(deck_id: StringName) -> void:
 	GameState.reset_run()
 	GameState.total_stations = maxi(_stations.size(), 1)
+	# A 是基础塔：任何牌组、任何开局都默认可建，建造只看费用。
+	# 塔牌只负责解锁 B/C 这类额外塔型（2026-12-03 策划口径）。
+	GameState.unlock_tower(&"A")
 	Cards.apply_start_deck(deck_id)
 	SignalBus.run_started.emit()
 
@@ -152,4 +155,5 @@ func _base_points_for(station_index: int) -> int:
 	# 配置里没有这一关（例如关数被改动过），给一个保守值而不是 0：0 会让本关直接失败。
 	push_warning("Settlement: data/economy.json 的 stations 里没有第 %d 关，按 %d 点兜底" % [station_index, FALLBACK_STATION_BASE_POINTS])
 	return FALLBACK_STATION_BASE_POINTS
+
 

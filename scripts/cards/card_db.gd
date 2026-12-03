@@ -200,9 +200,8 @@ func apply_start_deck(deck_id: StringName) -> void:
 			apply_start_deck(&"")
 			return
 
-	# 所有牌组默认解锁 A 塔：技能组只带技能牌，不解锁 A 就没塔可建（2026-12-03 策划口径）。
-	GameState.unlock_tower(&"A")
-	# 再解锁牌组自带的塔型：塔牌本身是"解锁凭证"，不是一次性道具。
+	# A 塔由 Settlement.start_run 统一解锁（基础塔），这里只处理牌组自带的额外塔型。
+	# 塔牌本身是"解锁凭证"，不是一次性道具。
 	for tower_type in tower_types:
 		GameState.unlock_tower(StringName(String(tower_type)))
 	for raw_id in card_ids:
@@ -295,4 +294,5 @@ func _tower_attack(tower_type: StringName) -> int:
 		if String(tower.get("id", "")) == String(tower_type):
 			return int(tower.get("attack", 0))
 	return 0
+
 

@@ -25,7 +25,7 @@
 | E7 | 商店服务：两档塔体强化（第二档更贵且更划算）、查看挑战、付费重置、出售卡牌 | 同上 | 定稿（价格占位） |
 | E8 | 进入第二大关后商店价格略有上涨 | `data/shop/shop.json > price_inflation` | 曲线占位 |
 | E9 | 技能牌售价一律暂定 50 代币 | `data/cards/cards.json` | 暂定 |
-| E10 | 塔牌效果是「解锁塔型」，不是一次性放置 | `scripts/cards/card_db.gd`、`GameState.unlocked_towers` | 定稿 |
+| E10 | 塔牌效果是「解锁塔型」（A 为基础塔恒解锁，塔牌主要用于 B/C），不是一次性放置 | `scripts/cards/card_db.gd`、`GameState.unlocked_towers` | 定稿 |
 | E11 | 起始牌组三套（塔组 / 技能组 / 混合组），可跳过；跳过只给 1 种基础炮台（A） | `data/start_decks/`、`scripts/economy/shop.gd > start_run_from_deck` | 定稿 |
 | E12 | 四张塔技能牌：加攻击力 / 加攻击范围 / 狂暴 / 修理 | `data/cards/cards.json`、`scripts/cards/skill_effects.gd` | 定稿 |
 | E13 | 两张地块技能：冰冻 / 毒气 | 同上 | 毒气待调整 |
@@ -306,7 +306,7 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | 两档升级的具体增益与价格 | `shop.json > upgrades` | 塔攻击/生命/攻速 +10% / +30%，3 / 7 代币 | 已定稿（2026-12-03 手稿） |
 | 重置商店价格与次数 | `shop.json > reroll` | 1 起、每次 +1、每关 ≤3 次 | 已定稿 |
 | 第二关起涨价曲线 | `shop.json > price_inflation` | 不涨价（step=0） | 已定稿（2026-12-03 手稿） |
-| 起始牌组卡表 | `data/start_decks/index.json` | 三选一，每套 3 张：塔组 A/B/C、技能组 3 技能、混合组 A+C+修理；所有牌组默认解锁 A | 已定稿（2026-12-03） |
+| 起始牌组卡表 | `data/start_decks/index.json` | 三选一，每套 3 张：塔组 A/B/C、技能组 3 技能、混合组 A+C+修理；A 是基础塔，任何牌组开局都解锁 | 已定稿（2026-12-03） |
 | 每关击杀数与时长（模拟用） | `stations.planning_*` | 18/24/33/44/60，75–115 秒 | 待 P1 波次文件复核（跨域依赖，非经济数值未定） |
 | 挑战内容 | `Shop.get_challenge_info()` | 免费查看下一波敌人构成（读 data/waves） | 已定稿（2026-12-03） |
 | D6 降级开关 | `shop.json > features` | 挑战、重置都可关 | 已就绪 |
@@ -388,6 +388,7 @@ GameState.tokens                # 当前总代币
 2. 有没有把数值**写死在代码里**（应该在 `data/`）？
 3. 有没有**跨轨**（用代币补费用、用费用买牌）？
 4. 有没有**改已冻结的信号名或字段名**？
+
 
 
 
