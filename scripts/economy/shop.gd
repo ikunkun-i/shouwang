@@ -393,10 +393,21 @@ func _generate_offers() -> void:
 	var tower_slots := JsonConfig.get_int(slots, "tower_cards", 0)
 	var skill_slots := JsonConfig.get_int(slots, "skill_cards", 0)
 
-	# 塔牌：三张全上架，不按「已解锁」过滤（2026-12-03 策划口径：过滤会让手上有牌的玩家抽不到同样的）。
-	var available_towers: Array = Cards.get_ids_of_kind("tower")
-	for i in mini(tower_slots, available_towers.size()):
-		_offers.append(_make_offer(available_towers[i], "tower"))
+	# 塔牌：从全部塔牌里纯随机抽（2026-12-03 策划口径），不按「已解锁」过滤。
+	# tower_duplicates=true 时允许同一张塔牌占多个槽位；false 时按不重复抽。
+	var tower_pool: Array = Cards.get_ids_of_kind("tower")
+	var tower_mode := JsonConfig.get_string(_config, "offer_rules/tower_cards", "random")
+	if not tower_pool.is_empty():
+		if tower_mode == "all_available":
+			for i in mini(tower_slots, tower_pool.size()):
+				_offers.append(_make_offer(tower_pool[i], "tower"))
+		elif JsonConfig.get_bool(_config, "offer_rules/tower_duplicates", true):
+			for i in tower_slots:
+				_offers.append(_make_offer(tower_pool[randi_range(0, tower_pool.size() - 1)], "tower"))
+		else:
+			_shuffle(tower_pool)
+			for i in mini(tower_slots, tower_pool.size()):
+				_offers.append(_make_offer(tower_pool[i], "tower"))
 
 	# 技能牌：从六张里随机取，不重复。
 	var pool := Cards.get_all_skill_card_ids()
@@ -474,5 +485,7 @@ func _shuffle(items: Array) -> void:
 		var tmp: Variant = items[i]
 		items[i] = items[j]
 		items[j] = tmp
+
+
 
 
