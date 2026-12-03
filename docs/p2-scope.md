@@ -90,7 +90,8 @@
 | `enemy_killed` | `enemy_id: int, reward: int` | P1 | P2、P3 | 敌人死亡；`reward` 传 0 时 P2 按 `data/enemies` 兜底 |
 | `tower_built` | `tower_id: int, tower_type: StringName` | P1 | P2、P3 | 建塔成功（扣费已在 `Fee.try_spend` 完成） |
 | `tower_sold` | `tower_id: int, refund: int` | P1 | P3 | 拆塔后通知；**退款本身由 `Fee.refund_tower()` 完成**，这条信号只用于显示，P2 不再监听它加费（否则会退两次） |
-| `base_lost` | `base_id: int` | P1 | P2、P3 | 一处基地被摧毁 |
+| `base_lost` | `base_id: int` | P1 | P2、P3 | 普通敌人漏到基地，扣 1 点（每基地 3 点） |
+| `base_destroyed` | `base_id: int, points_lost: int` | P1 | P2、P3 | Boss 直接摧毁基地，扣光该基地剩余点数（2026-12-03 新增，只增不改） |
 
 ### 3.3 牌与商店
 
@@ -145,7 +146,7 @@ var actual_interval := base_interval / m.attack_speed
 
 # ── P1：击杀 / 基地 ─────────────────────────────────────
 # 击杀发 enemy_killed(enemy_id, reward)；reward 传 0 时 P2 按 economy.json 兜底 +50。
-# 基地被撞发 base_lost(base_id)，P2 扣 1 点基地点数（占位规则）。
+# 普通敌人漏到基地发 base_lost(base_id)，P2 扣 1 点；Boss 撞基地发 base_destroyed(base_id, points_lost)，P2 扣光剩余点数。
 # 注意：P1 不要自己加费、不要自己改 tokens / station_index / base_points。
 
 # ── P1：本关开始与结束 ──────────────────────────────────
@@ -305,8 +306,9 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | 两档升级的具体增益与价格 | `shop.json > upgrades` | 塔攻击/生命/攻速 +10% / +30%，3 / 7 代币 | 已定稿（2026-12-03 手稿） |
 | 重置商店价格与次数 | `shop.json > reroll` | 1 起、每次 +1、每关 ≤3 次 | 已定稿 |
 | 第二关起涨价曲线 | `shop.json > price_inflation` | 不涨价（step=0） | 已定稿（2026-12-03 手稿） |
-| 起始牌组卡表 | `data/start_decks/index.json` | 塔组 / 技能组（保留 A）/ 混合组（A+C+修理+冰冻） | 已定稿 |
+| 起始牌组卡表 | `data/start_decks/index.json` | 三选一，每套 3 张：塔组 A/B/C、技能组 3 技能、混合组 A+C+修理；所有牌组默认解锁 A | 已定稿（2026-12-03） |
 | 每关击杀数与时长（模拟用） | `stations.planning_*` | 18/24/33/44/60，75–115 秒 | 待 P1 波次文件复核（跨域依赖，非经济数值未定） |
+| 挑战内容 | `Shop.get_challenge_info()` | 免费查看下一波敌人构成（读 data/waves） | 已定稿（2026-12-03） |
 | D6 降级开关 | `shop.json > features` | 挑战、重置都可关 | 已就绪 |
 | 加攻击范围的持续时间与 4×4 方阵偏移 | `cards.json` | 25 秒，居中 | 仍待主策划（战斗口径） |
 | 毒气是否敌我同伤、是否保留 | `cards.json` | 按策划案：同伤、保留 | 仍待主策划（战斗口径） |
@@ -386,6 +388,7 @@ GameState.tokens                # 当前总代币
 2. 有没有把数值**写死在代码里**（应该在 `data/`）？
 3. 有没有**跨轨**（用代币补费用、用费用买牌）？
 4. 有没有**改已冻结的信号名或字段名**？
+
 
 
 

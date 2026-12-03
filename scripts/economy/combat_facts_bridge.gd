@@ -49,6 +49,8 @@ func forward_fact(event_name: StringName, facts: Dictionary) -> void:
 			_forward_tower_sold(facts)
 		"base_lost":
 			_forward_base_lost(facts)
+		"base_destroyed":
+			SignalBus.base_destroyed.emit(_digits_to_int(facts.get("base_id")), int(facts.get("points_lost", 3)))
 		"wave_started":
 			_forward_wave_started(facts)
 		"station_cleared":
@@ -116,3 +118,4 @@ func _digits_to_int(value: Variant) -> int:
 					break
 			return digits.to_int() if not digits.is_empty() else 0
 	return 0
+

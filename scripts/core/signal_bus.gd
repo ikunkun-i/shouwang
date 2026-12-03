@@ -52,8 +52,11 @@ signal enemy_killed(enemy_id: int, reward: int)
 signal tower_built(tower_id: int, tower_type: StringName)
 ## 一座塔被拆除并退款。refund 传 0 时 P2 按 data/economy.json 的比例兜底。
 signal tower_sold(tower_id: int, refund: int)
-## 一处基地被摧毁。
+## 一处基地被普通敌人扣 1 点（每基地 3 点）。
 signal base_lost(base_id: int)
+## 一处基地被 Boss 直接摧毁：等同于扣光该基地剩余点数（2026-12-03 策划口径）。
+## 新增于 2026-12-03，只增不改；P1 在 Boss 撞到基地时发，P2 按 points_lost 扣总点数。
+signal base_destroyed(base_id: int, points_lost: int)
 
 # ============================================================
 # 三、牌与商店（P2 发）
@@ -88,3 +91,4 @@ signal cell_skill_requested(card_id: StringName, cell: Vector2i)
 ## P1 判定目标非法：不消耗该牌，P2 把牌退回手牌区。
 ## reason 取值：&"no_target"、&"occupied"、&"invalid_kind"。
 signal skill_request_rejected(card_id: StringName, reason: StringName)
+

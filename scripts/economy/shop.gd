@@ -7,6 +7,8 @@ extends Node
 ## 铁律：这里只碰 GameState.tokens，一行都不碰 GameState.fee。
 
 const SHOP_PATH := "res://data/shop/shop.json"
+const WAVES_INDEX_PATH := "res://data/waves/index.json"
+const ENEMIES_PATH := "res://data/enemies/enemies.json"
 ## 两档升级服务的 id（2026-12-03 起只有这一项：塔体强化）。
 const UPGRADE_ID := &"tower"
 
@@ -109,14 +111,8 @@ func _buy_offer(card_id: StringName) -> bool:
 		SignalBus.purchase_failed.emit(&"sold_out", int(offer.get("price", 0)), GameState.tokens)
 		return false
 
-	# 已解锁的塔型不再上架，这条只防手滑重复买。
-	if String(offer.get("kind", "")) == "tower":
-		var card := Cards.get_card(card_id)
-		var tower_type := StringName(String(card.get("tower_type", "")))
-		if GameState.is_tower_unlocked(tower_type):
-			SignalBus.purchase_failed.emit(&"already_owned", int(offer.get("price", 0)), GameState.tokens)
-			return false
-
+	# 2026-12-03 策划口径：塔牌不过滤，允许重复购买。重复的塔牌只是再进一张牌，
+	# 已解锁的塔型不会重复解锁（GameState.unlock_tower 幂等）。
 	var price := int(offer.get("price", 0))
 	if not _spend_tokens(price):
 		SignalBus.purchase_failed.emit(&"insufficient_tokens", price, GameState.tokens)
@@ -208,12 +204,53 @@ func reroll() -> bool:
 	return true
 
 
-## 「查看挑战」：策划案只给了入口，没有玩法，这里先把配置原样交给 P3 显示。
-## 降级开关关闭时返回空字典，P3 据此隐藏入口。
+## 「查看挑战」= 免费查看下一关的敌方信息（主策划 2026-12-03：挑战就是下一波的怪物信息）。
+## 数据从 data/waves 汇总；文件缺失时返回 available=false，P3 显示占位文案即可。
 func get_challenge_info() -> Dictionary:
 	if not _challenge_enabled:
 		return {}
-	return JsonConfig.get_dict(_config, "challenge")
+	var result := {
+		"available": false,
+		"title": "挑战：下一关敌情",
+		"waves": [],
+		"enemy_names": _enemy_names(),
+		"note": "",
+	}
+	var index := JsonConfig.load_dict(WAVES_INDEX_PATH)
+	if index.is_empty():
+		result["note"] = "波次数据未就绪"
+		return result
+	for raw_name in JsonConfig.get_array(index, "waves"):
+		var file_name := String(raw_name)
+		var path := "res://data/waves/" + file_name
+		if not FileAccess.file_exists(path):
+			continue
+		var wave := JsonConfig.load_dict(path)
+		var counts: Dictionary = {}
+		var total := 0
+		for spawn in JsonConfig.get_array(wave, "spawns"):
+			if typeof(spawn) != TYPE_DICTIONARY:
+				continue
+			var enemy_id := String(spawn.get("enemy_id", ""))
+			var count := int(spawn.get("count", 0))
+			if enemy_id.is_empty() or count <= 0:
+				continue
+			counts[enemy_id] = int(counts.get(enemy_id, 0)) + count
+			total += count
+		result["waves"].append({"file": file_name, "enemies": counts, "total": total})
+	result["available"] = not (result["waves"] as Array).is_empty()
+	if not result["available"]:
+		result["note"] = "波次文件还没提交（P1 数据未就绪）"
+	return result
+
+
+## 敌人 id → 显示名，给挑战面板用。
+func _enemy_names() -> Dictionary:
+	var names: Dictionary = {}
+	for entry in JsonConfig.get_array(JsonConfig.load_dict(ENEMIES_PATH), "enemies"):
+		if typeof(entry) == TYPE_DICTIONARY:
+			names[String(entry.get("id", ""))] = String(entry.get("name", ""))
+	return names
 
 
 ## 两档塔体强化对**全部塔**的倍率。未购买返回全 1.0。
@@ -356,13 +393,8 @@ func _generate_offers() -> void:
 	var tower_slots := JsonConfig.get_int(slots, "tower_cards", 0)
 	var skill_slots := JsonConfig.get_int(slots, "skill_cards", 0)
 
-	# 塔牌：三张全上架，但已解锁的塔型不再出现。
-	var available_towers: Array = []
-	for card_id in Cards.get_ids_of_kind("tower"):
-		var card := Cards.get_card(card_id)
-		var tower_type := StringName(String(card.get("tower_type", "")))
-		if not GameState.is_tower_unlocked(tower_type):
-			available_towers.append(card_id)
+	# 塔牌：三张全上架，不按「已解锁」过滤（2026-12-03 策划口径：过滤会让手上有牌的玩家抽不到同样的）。
+	var available_towers: Array = Cards.get_ids_of_kind("tower")
 	for i in mini(tower_slots, available_towers.size()):
 		_offers.append(_make_offer(available_towers[i], "tower"))
 
@@ -442,3 +474,5 @@ func _shuffle(items: Array) -> void:
 		var tmp: Variant = items[i]
 		items[i] = items[j]
 		items[j] = tmp
+
+
