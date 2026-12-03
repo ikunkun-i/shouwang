@@ -142,7 +142,7 @@ func open() -> void:
 	# 结果就是「暂停了但键盘按不到任何按钮」。
 	get_tree().paused = true
 	_resume_button.grab_focus()
-	# 暂停/继续音（清单 SFX-UI-10：「时间收紧/放开」感）。
+	# 暂停音（清单 SFX-UI-10：「时间收紧」）。继续用 UI-11，见 close()。
 	# 放在 get_tree().paused = true 之后仍然能出声，因为本节点是 PROCESS_MODE_ALWAYS。
 	_play_ui_sound(&"SFX-UI-10")
 	if FADE_TIME > 0.0:
@@ -164,7 +164,9 @@ func close() -> void:
 	# 无条件置 false：本面板是唯一有权暂停的节点（没有别的 autoload 会暂停），
 	# 所以这里不需要「记住进来之前是不是暂停的」。
 	get_tree().paused = false
-	_play_ui_sound(&"SFX-UI-10")
+	# 继续音用 UI-11，与暂停音 UI-10 是一对反演。音频同学是把两条分开做的，
+	# 代码这边也分开，否则两种状态会响同一个声音，玩家分不出「刚才是暂停还是恢复」。
+	_play_ui_sound(&"SFX-UI-11")
 
 
 ## 从 Flow 拿音效层播一条。拿不到就静默——缺音效不该让暂停按钮失灵。
