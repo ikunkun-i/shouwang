@@ -23,6 +23,7 @@ extends Node
 
 const ECONOMY_PATH := "res://data/economy.json"
 const TOWERS_PATH := "res://data/towers/towers.json"
+const ENEMIES_PATH := "res://data/enemies/enemies.json"
 
 ## 配置缺失时的保守回退：宁可少给钱，也不能凭空造钱。
 ## 正常值全部来自 data/economy.json，改数值不要改这里。
@@ -160,8 +161,25 @@ func get_initial_fee() -> int:
 	return _initial_fee
 
 
-## 单个敌人能提供的击杀费用（P1 传 0 时的兜底值）。
+## 单个敌人能提供的击杀费用（P1 传 0 时的兜底值，取 economy.json 的默认值）。
 func get_kill_reward() -> int:
+	return _kill_reward_default
+
+
+## 按敌人类型查击杀奖励（2026-12-03 主策划口径：击杀所得按敌人强度决定）。
+## 数据在 data/enemies/enemies.json 的 reward_fee：A 50 / B 45 / C 65。
+## 未知类型返回 economy.json 的兜底值 50，保证不会因为配置漏项少发钱。
+func get_kill_reward_for(enemy_type: StringName) -> int:
+	var enemies := JsonConfig.load_dict(ENEMIES_PATH)
+	for entry in JsonConfig.get_array(enemies, "enemies"):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var enemy: Dictionary = entry
+		if String(enemy.get("id", "")) == String(enemy_type):
+			var reward := int(enemy.get("reward_fee", 0))
+			return reward if reward > 0 else _kill_reward_default
+	if String(enemy_type) != "":
+		push_warning("Fee: 未知敌人类型 %s，击杀奖励按 %d 兜底" % [enemy_type, _kill_reward_default])
 	return _kill_reward_default
 
 
@@ -190,8 +208,9 @@ func _on_station_ended(_station_index: int) -> void:
 	_income_timer.stop()
 
 
-## 击杀奖励。reward 是 P1 从 data/enemies 读到的值；传 0 时按 economy.json 的默认值兜底。
-## 同一个 enemy_id 一关只算一次：P1 若在死亡动画里重复发信号，代币/费用会翻倍。
+## 击杀奖励。reward 由 CombatFactsBridge 按敌人类型查 data/enemies 后传入；
+## 传 0 时按 economy.json 的默认值兜底。同一个 enemy_id 一关只算一次：
+## P1 若在死亡动画里重复发信号，费用会翻倍。
 func _on_enemy_killed(enemy_id: int, reward: int) -> void:
 	if _kill_dedupe and enemy_id != 0:
 		if _killed_ids.has(enemy_id):

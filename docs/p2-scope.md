@@ -122,6 +122,10 @@
 const BuildEconomyBridge := preload("res://scripts/economy/build_economy_bridge.gd")
 BuildEconomyBridge.attach($BuildSystem)   # 在战斗场景 _ready 里调一次
 
+# 同时把战斗事实流接到信号总线（装塔、击杀、基地、波次、胜负）
+const CombatFactsBridge := preload("res://scripts/economy/combat_facts_bridge.gd")
+CombatFactsBridge.attach(battle_events)   # battle_events 是 P1 的 CombatEvents 资源
+
 # 不接适配器、手动扣费时：
 if not Fee.try_spend(tower_cost, &"build"):
     return
@@ -273,9 +277,10 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | `data/economy.json`、`data/cards/cards.json`、`data/shop/shop.json`、`data/start_decks/index.json` | 数值 v2：结算 60+2.0/点、产费 15/4s 上限 20 次、退款 50% 且不超原扣费、资源硬上限、涨价封顶 1.75 | 通过 |
 | `scripts/economy/economy_config.gd` | 启动时的配置校验层（必填字段、类型、比例范围、档位递增、卡牌/塔型/牌组交叉引用、波次文件），并注入费用/代币上限 | 通过，0 错误 2 警告（缺 wave_02/03） |
 | `scripts/economy/build_economy_bridge.gd` | P1 `BuildSystem.debit/refund` 的适配器：扣费、退款幂等、退款不超过累计扣费、未知塔型拒绝 | 通过（7 条断言） |
+| `scripts/economy/combat_facts_bridge.gd` | P1 `CombatEvents.forward_fact` 的适配器：击杀按敌人类型查奖励、塔/基地/波次/胜负转正式信号 | 通过（7 条断言） |
 | `docs/economy-model.md` | 经济模型：公式、参数来源、防膨胀机制、五关模拟、问题清单 | 文档 |
 
-回归方式：工程里有 33 组冒烟断言（原 26 组 + 配置校验、数值集中、击杀去重、资源上下限、D6 开关与重置上限、第二关涨价、适配器幂等/上限），在 `feat/p2-economy` 分支上跑
+回归方式：工程里有 35 组冒烟断言（原 26 组 + 配置校验、数值集中、击杀去重、资源上下限、D6 开关与重置上限、第二关涨价、适配器幂等/上限、按强度奖励、事实桥），在 `feat/p2-economy` 分支上跑
 `godot --headless --path . res://.tmp/smoke.tscn` 全绿；经济模拟跑 `res://.tmp/econ_sim.tscn`。两个测试脚本都不入库。
 
 ## 7. 经济数值定稿（2026-12-02，P2）
@@ -286,6 +291,7 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | 项 | 影响 | 定稿值 | 状态 |
 | --- | --- | --- | --- |
 | 拆塔返还比例 | `fee/sell_refund_ratio` | 50%（另有不超原扣费的上限） | 已定稿 |
+| 击杀奖励 | `data/enemies` 的 `reward_fee` | A 50 / B 45 / C 65（按强度：血量 × 威胁系数） | 已定稿（2026-12-03 策划口径） |
 | 拆塔手续费 | `fee/sell_refund_fee` | 0 | 已定稿 |
 | 每小关初始费用 | `fee/initial_fee` | 100 | 已定稿 |
 | 基地产费节奏与上限 | `fee/passive_income` | 15 / 4s，每关 ≤20 次 | 已定稿 |

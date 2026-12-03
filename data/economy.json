@@ -12,7 +12,7 @@
     "max_fee": 9999,
     "_max_fee_status": "安全上限：远高于任何一关的现实产出（第 5 关约 3400），只用于防溢出与防异常刷费",
     "kill_reward_default": 50,
-    "_kill_reward_source": "策划案明确：每击杀一名敌人获得 50 点战斗费用",
+    "_kill_reward_source": "兜底值：2026-12-03 主策划改为「击杀所得按敌人强度决定」，实际奖励在 data/enemies/enemies.json 的 reward_fee（A 50 / B 45 / C 65）；这里是查不到类型时的保底，仍是策划案原来的 50",
     "kill_reward_dedupe": true,
     "_kill_reward_dedupe_status": "防护：同一 enemy_id 在一关内只结算一次，挡住 P1 死亡动画重复发信号导致的翻倍",
     "sell_refund_ratio": 0.5,
