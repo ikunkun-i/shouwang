@@ -125,17 +125,15 @@ func _buy_offer(card_id: StringName) -> bool:
 	return true
 
 
-## 出售技能牌，返还售价的固定比例（比例在 data/shop/shop.json）。
-## 塔牌不能卖：卖掉塔牌等于把已解锁的塔型收回，会把 P1 那边的塔变成"非法存在"。
+## 出售手牌，返还基础售价的固定比例（比例在 data/shop/shop.json）。
+## 2026-12-03 起塔牌是「免费放置券」而不是解锁凭证，卖掉它不会影响已解锁塔型，
+## 所以塔牌也可以卖（返还 50%，低于买入价，不能倒卖）。
 func sell_card(card_id: StringName) -> bool:
 	if not _is_open:
 		SignalBus.purchase_failed.emit(&"shop_closed", 0, GameState.tokens)
 		return false
 	var card := Cards.get_card(card_id)
 	if card.is_empty():
-		return false
-	if String(card.get("kind", "")) == "tower":
-		SignalBus.purchase_failed.emit(&"cannot_sell_tower", 0, GameState.tokens)
 		return false
 	if not GameState.has_card(card_id):
 		SignalBus.purchase_failed.emit(&"not_in_deck", 0, GameState.tokens)
@@ -345,7 +343,7 @@ func get_upgrade_view_models() -> Array:
 	return views
 
 
-## 当前可以出售的牌（技能牌）。塔牌卖了会把已解锁塔型收回，所以不在列表里。
+## 当前可以出售的牌（技能牌 + 塔牌）。塔牌是免费放置券，卖掉不影响已解锁塔型。
 ## 每项：{card_id, name, refund, card}
 func get_sellable_cards() -> Array:
 	var ratio := JsonConfig.get_float(_config, "sell_refund_ratio", 0.5)
@@ -353,8 +351,6 @@ func get_sellable_cards() -> Array:
 	for card_id in GameState.deck:
 		var card := Cards.get_card(card_id)
 		if card.is_empty():
-			continue
-		if String(card.get("kind", "")) == "tower":
 			continue
 		views.append({
 			"card_id": card_id,
@@ -428,12 +424,19 @@ func _make_offer(card_id: StringName, kind: String) -> Dictionary:
 	}
 
 
+## 找这张牌第一个「还没卖出去」的槽位。塔牌槽允许重复，所以同一种牌可能占多个槽，
+## 不能直接返回第一个匹配项，否则第二个重复槽永远买不到。
 func _find_offer_index(card_id: StringName) -> int:
+	var fallback := -1
 	for i in _offers.size():
 		var offer: Dictionary = _offers[i]
-		if StringName(String(offer.get("card_id", ""))) == card_id:
+		if StringName(String(offer.get("card_id", ""))) != card_id:
+			continue
+		if not bool(offer.get("sold", false)):
 			return i
-	return -1
+		if fallback == -1:
+			fallback = i
+	return fallback
 
 
 func _spend_tokens(amount: int) -> bool:
@@ -485,6 +488,7 @@ func _shuffle(items: Array) -> void:
 		var tmp: Variant = items[i]
 		items[i] = items[j]
 		items[j] = tmp
+
 
 
 

@@ -28,8 +28,10 @@ var _spent_by_type: Dictionary = {}
 var _refunded_by_type: Dictionary = {}
 ## 已经退过款的塔实例 id，防重复退款。
 var _refunded_towers: Dictionary = {}
-## 用塔牌免费建的塔数量（按塔型）。这些塔拆掉不退费用，因为建的时候没扣费。
+## 用塔牌免费建的塔数量（按塔型，P1 没传 slot 时的兜底）。
 var _card_built_by_type: Dictionary = {}
+## 用塔牌免费建的塔（按塔位 slot_id）。拆掉不退费用，因为建的时候没扣费。
+var _card_built_slots: Dictionary = {}
 
 
 ## 把本适配器挂到 P1 的 BuildSystem 节点上，返回适配器实例（别让它被回收，脱手后 Callable 会失效）。
@@ -77,14 +79,18 @@ func debit(stats: Variant) -> bool:
 ## 用塔牌免费建塔：消耗手里的一张塔牌，不扣费用（2026-12-03 策划口径）。
 ## 返回 true 后 P1 直接建塔，不要再调 Fee.try_spend / debit。
 ## 牌与塔型对不上、手里没有这张牌时返回 false。
-func debit_with_card(card_id: StringName, stats: Variant) -> bool:
+func debit_with_card(card_id: StringName, stats: Variant, slot_id: int = -1) -> bool:
 	var tower_type := _read_tower_type(stats)
 	if tower_type == "":
 		push_error("BuildEconomyBridge.debit_with_card: 读不到塔型")
 		return false
 	if not Cards.consume_tower_card(card_id, StringName(tower_type)):
 		return false
-	_card_built_by_type[tower_type] = int(_card_built_by_type.get(tower_type, 0)) + 1
+	# 优先按塔位记，这样塔被敌人打掉、之后同类型别的塔被拆时不会误判成「免费塔」。
+	if slot_id >= 0:
+		_card_built_slots[slot_id] = true
+	else:
+		_card_built_by_type[tower_type] = int(_card_built_by_type.get(tower_type, 0)) + 1
 	return true
 
 
@@ -101,7 +107,13 @@ func refund(tower: Variant) -> bool:
 		return false
 
 	# 用塔牌免费建的塔：拆掉允许，但没有费用可退（当初没扣费）。
-	if int(_card_built_by_type.get(tower_type, 0)) > 0:
+	var slot_id := _read_slot_id(tower)
+	if slot_id >= 0 and _card_built_slots.has(slot_id):
+		_card_built_slots.erase(slot_id)
+		if instance_id != 0:
+			_refunded_towers[instance_id] = true
+		return true
+	if slot_id < 0 and int(_card_built_by_type.get(tower_type, 0)) > 0:
 		_card_built_by_type[tower_type] = int(_card_built_by_type[tower_type]) - 1
 		if instance_id != 0:
 			_refunded_towers[instance_id] = true
@@ -133,6 +145,7 @@ func reset_ledger() -> void:
 	_refunded_by_type.clear()
 	_refunded_towers.clear()
 	_card_built_by_type.clear()
+	_card_built_slots.clear()
 
 
 ## 只读自查：{spent: {...}, refunded: {...}, towers: N}。给测试和排查用。
@@ -189,6 +202,19 @@ func _read_int_property(source: Variant, property_name: String) -> int:
 
 ## 取实例 id。注意 Godot 4 的 ObjectID 是 63 位，可能是负数，
 ## 所以「无效」只能用 0 判断，不能用 > 0。
+## 读塔位 id（P1 的 BattleTower 有 slot_id；测试对象没有就返回 -1）。
+func _read_slot_id(source: Variant) -> int:
+	if typeof(source) != TYPE_OBJECT:
+		return -1
+	var obj: Object = source
+	if not is_instance_valid(obj):
+		return -1
+	var value: Variant = obj.get("slot_id")
+	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
+		return int(value)
+	return -1
+
+
 func _instance_id_of(source: Variant) -> int:
 	if typeof(source) != TYPE_OBJECT:
 		return 0
@@ -196,5 +222,6 @@ func _instance_id_of(source: Variant) -> int:
 	if not is_instance_valid(obj):
 		return 0
 	return obj.get_instance_id()
+
 
 
