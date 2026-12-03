@@ -137,6 +137,7 @@ func _draw() -> void:
 	for i in range(3):
 		var p := battlefield.to_global(director.bases[i].position)
 		var label_offset := Vector2(42,5) if level_label == "I-1-2" else Vector2(-32,76)
+		if level_label == "I-1-3": label_offset = Vector2(-100,5)
 		draw_string(font, p+label_offset, "基地 %d" % (i+1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pale)
 	draw_line(Vector2(48,609), Vector2(1232,609), Color("343d45"))
 	draw_string(font, Vector2(48,642), "空格  开始波次     R  重置预放塔     F  无防御测试     T  切换 1× / 4×", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, pale)
