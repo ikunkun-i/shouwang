@@ -6,7 +6,10 @@ func _initialize() -> void:
 func capture() -> void:
 	var second := "--level2" in OS.get_cmdline_user_args()
 	var scene := "res://scenes/battle/battle_level_2.tscn" if second else "res://scenes/battle/battle.tscn"
+	if "--level3" in OS.get_cmdline_user_args():
+		scene = "res://scenes/battle/battle_level_3.tscn"
 	var prefix := "/tmp/shouwang-level2" if second else "/tmp/shouwang"
+	if "--level3" in OS.get_cmdline_user_args(): prefix = "/tmp/shouwang-level3"
 	var battle: Node2D = load(scene).instantiate()
 	root.add_child(battle)
 	current_scene = battle
