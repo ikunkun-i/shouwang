@@ -186,6 +186,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# 鼠标移动也要处理：选中塔牌后要实时告诉玩家「这一格能不能建」。
+	# 用输入事件而不是 _process 轮询——鼠标不动时不需要算，
+	# 而且 _process 里每帧调 placement_reason() 会白跑 choose_facing 的航路扫描。
+	if event is InputEventMouseMotion:
+		if _pending_tower != &"" and not _finished:
+			_preview_hover(battlefield.get_local_mouse_position())
+		return
+
 	if not event is InputEventMouseButton or not event.pressed:
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
@@ -199,11 +207,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _pending_tower == &"" or _finished:
 		return
 
-	var point := battlefield.get_local_mouse_position()
+	var raw := battlefield.get_local_mouse_position()
 	var stats := TowerData.make(String(_pending_tower))
 	if stats == null:
 		push_error("BattleRunner: 塔型 %s 在 data/towers/towers.json 里没有" % _pending_tower)
 		return
+
+	# 先吸附到格心再交给 P1。理由和悬停预览同一条：
+	# P1 的 track.nearest_slot() 容差只有 12 单位，而格子半对角线是 21.2 单位，
+	# 直接传原始点会让「格子里靠边的位置」被判成 outside_slot。
+	# 吸附之后，预览亮绿框的地方点下去一定会建在同一格，两者不会打架。
+	var slot := _snap_slot(raw)
+	if slot < 0:
+		_poke_feedback("这里不能建塔", Color(0.94, 0.62, 0.55, 1.0))
+		return
+	var point: Vector2 = track.slots[slot]
+
 	# 真正的位置合法性、扣费、建塔全部在 P1/P2 里完成，这里只发起。
 	# 失败时 build.placement_result 会发 changed，由 _on_placement_result 显示原因。
 	build.try_build(point, stats)
@@ -236,6 +255,58 @@ func _on_placement_result() -> void:
 
 	_show_slot(fb, slot, point, "occupied" if reason == &"occupied" else "illegal")
 	fb.flash(_reason_text(reason), Color(0.94, 0.62, 0.55, 1.0))
+
+
+## 悬停预览：鼠标停在哪一格，就把那一格该是什么颜色亮出来。
+##
+## 为什么这件事必须做：没有它，玩家只能「先点、再被拒绝、再换个地方点」，
+## 而 30 单位的格子在一张 1280 宽的图上只占 51 像素，试错代价很高。
+##
+## 判定全部借 P1 的 build.placement_reason()，我不自己写一套：
+## 自己写就会出现「预览说能建、点下去 P1 说不能」这种最难查的矛盾。
+func _preview_hover(point: Vector2) -> void:
+	var fb = _feedback_node()
+	if fb == null:
+		return
+	var stats := TowerData.make(String(_pending_tower))
+	if stats == null:
+		return
+
+	var slot := _snap_slot(point)
+	if slot < 0:
+		# 鼠标离所有塔位都超过一格时清掉高亮，
+		# 免得把「离塔位还有 200 单位」的地方也标成可建。
+		fb.clear_highlight()
+		return
+
+	# 用吸附后的塔位中心做判定，和真正点击时喂给 P1 的点完全一致，
+	# 所以预览的颜色就是点下去的结果，不会有第二种答案。
+	var reason: StringName = build.placement_reason(track.slots[slot], stats)
+	var state := "legal"
+	if reason == &"occupied":
+		state = "occupied"
+	elif reason != &"":
+		state = "illegal"
+	_show_slot(fb, slot, point, state)
+
+
+## 把鼠标位置吸到最近的塔位上，返回塔位下标；超出半格多则返回 -1。
+##
+## 为什么不用 track.nearest_slot() 直接判：它的容差是 12 单位（SNAP_TOLERANCE），
+## 而格子边长 30 单位，从格心到格角是 21.2 单位——用 12 的话，格子四边和四个角
+## 都点不中，玩家在格子边缘点击会「看起来点在格子里，却什么也没发生」。
+## 所以这里用 0.75 格（22.5 > 21.2）覆盖整格，再把吸附后的格心交给 P1，
+## P1 的最近塔位判定必然命中同一个格子，两边的结论因此永远一致。
+func _snap_slot(point: Vector2) -> int:
+	var best := -1
+	var limit := BattleTrack.CELL * 0.75
+	var best_distance := limit
+	for index in range(track.slots.size()):
+		var current := point.distance_to(track.slots[index])
+		if current <= limit and current < best_distance:
+			best_distance = current
+			best = index
+	return best
 
 
 ## 把塔位换算成屏幕像素矩形喂给建造反馈层。
