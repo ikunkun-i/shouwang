@@ -64,6 +64,10 @@ var _lifted: bool = false
 var _base_top: float = 0.0
 var _base_bottom: float = 0.0
 
+## 整条引导的默认抬升量（像素）。由 lift_panel() 设定，_refresh() 里
+## 没写 lift 的步骤按它摆；0 就是原位。
+var _default_lift: float = 0.0
+
 
 func _ready() -> void:
 	_next_button.pressed.connect(_on_next_pressed)
@@ -169,6 +173,10 @@ func lift_panel(pixels: float) -> void:
 		_base_top = bottom.offset_top
 		_base_bottom = bottom.offset_bottom
 		_lifted = true
+	# 显式调用 lift_panel() 就是设定「整条引导的默认抬升量」，
+	# 之后每步 _refresh() 里没写 lift 的都按这个值摆。
+	# 不记下来的话，翻到第二步就会被 _refresh() 复位成 0 又压住操作栏。
+	_default_lift = absf(pixels)
 	var shift := absf(pixels)
 	bottom.offset_top = _base_top - shift
 	bottom.offset_bottom = _base_bottom - shift
@@ -206,6 +214,13 @@ func _refresh() -> void:
 		_focus_ring.show()
 	else:
 		_focus_ring.hide()
+
+	# 每步可以自带 lift（像素）：面板默认停在屏幕中下部，讲左下角的塔牌栏时会
+	# 正好把要讲的东西盖住（开窗截图里第一次就是这样，字整块压在塔牌上）。
+	# 步骤没写 lift 时用调用方通过 lift_panel() 给的那个默认值——
+	# 主菜单就是这么用的（整条引导都要避开底部 120px 操作栏），
+	# 如果这里硬写 0.0，翻页时面板会掉回去压住「开始游戏」。
+	lift_panel(float(step.get("lift", _default_lift)))
 
 	_next_button.grab_focus()
 

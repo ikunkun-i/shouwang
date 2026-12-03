@@ -21,6 +21,8 @@ extends Node2D
 const HUD_SCENE := "res://scenes/ui/hud/hud.tscn"
 const BUILD_BRIDGE := "res://scripts/economy/build_economy_bridge.gd"
 const ENEMIES_PATH := "res://data/enemies/enemies.json"
+const GUIDE_SCENE := "res://scenes/ui/guide/tutorial_overlay.tscn"
+const GUIDE_SCRIPT := "res://scripts/ui/guide/tutorial_overlay.gd"
 
 ## P1 的测试波次。P2 的 data/waves/wave_02.json、wave_03.json 还没交，
 ## 且 wave JSON 里的 path_id 与 P1 的 routes 下标没有对应表，
@@ -47,6 +49,7 @@ var _economy: RefCounted = null
 var _hud: CanvasLayer = null
 var _card_bar: Control = null
 var _feedback = null
+var _guide: CanvasLayer = null
 
 ## 当前玩家在塔牌栏选中的塔型；空 StringName 表示没选。
 var _pending_tower: StringName = &""
@@ -104,6 +107,12 @@ func _ready() -> void:
 	# 6. 提示怎么开始
 	_poke_feedback("按 空格 开始第 1 波", Color(0.98, 0.86, 0.55, 1.0))
 	set_process_unhandled_input(true)
+
+	# 7. 首关引导：只在玩家第一次开战时弹一次。
+	# 放在最后，因为引导里的高亮框要按 HUD 与塔牌栏的真实位置画，
+	# 那两个节点必须先存在、且已经完成一次布局。
+	await get_tree().process_frame
+	_spawn_guide()
 
 
 func _exit_tree() -> void:
@@ -182,6 +191,140 @@ func _on_tower_card_selected(tower_id: StringName) -> void:
 func _on_tower_card_cleared() -> void:
 	_pending_tower = &""
 	_clear_feedback_highlight()
+
+
+# ============================================================
+# 装配：首关引导
+# ============================================================
+
+## 首关引导。只在玩家第一次开战时弹一次（TutorialOverlay 用 static 记「看过了」）。
+##
+## 为什么由战斗装配器挂、不挂进 battle_formal.tscn 当固定节点：
+## 引导的每一步都要指「屏幕上方那一条」「左下角那三张牌」，
+## 这些位置要按 HUD 与塔牌栏**实际排完版之后的矩形**算。
+## 装配器刚好是唯一同时持有这两个节点的地方；写成场景里的静态节点
+## 就得在 tscn 里手抄坐标，改一次 HUD 布局就全错。
+func _spawn_guide() -> void:
+	# 只看这一次：本进程里看过就跳过。判断交给 TutorialOverlay 自己，
+	# 装配器不另存一份状态——两处各记一次迟早会不一致。
+	var guide_script := load(GUIDE_SCRIPT) as GDScript
+	if guide_script == null:
+		push_warning("BattleRunner: 找不到 %s，首关引导不显示" % GUIDE_SCRIPT)
+		return
+	if not bool(guide_script.should_show()):
+		return
+
+	if not ResourceLoader.exists(GUIDE_SCENE):
+		push_warning("BattleRunner: 找不到 %s，首关引导不显示" % GUIDE_SCENE)
+		return
+	var packed := load(GUIDE_SCENE) as PackedScene
+	if packed == null:
+		push_warning("BattleRunner: %s 不是 PackedScene，首关引导不显示" % GUIDE_SCENE)
+		return
+
+	_guide = packed.instantiate() as CanvasLayer
+	if _guide == null:
+		push_warning("BattleRunner: 引导层根节点不是 CanvasLayer，首关引导不显示")
+		return
+	add_child(_guide)
+	if _guide.has_signal(&"finished"):
+		_guide.connect(&"finished", _on_guide_finished)
+	_guide.call("start", _build_guide_steps())
+	# 战斗画面没有底部操作栏，面板保持默认位置即可，不抬。
+	# 引到这一步时玩家还没开波，场上没有敌人，暂停也不会发生。
+
+
+func _on_guide_finished(_skipped: bool) -> void:
+	if _guide != null and is_instance_valid(_guide):
+		_guide.call("queue_free")
+	_guide = null
+
+
+## 按当前界面的真实矩形生成引导步骤。
+##
+## 为什么要动态算、不写死坐标：
+## HUD 是 CanvasLayer + 顶部 PanelContainer，塔牌栏挂在左下，
+## 两块的尺寸都由容器和字体决定，改文案、改字号、改分辨率都会变。
+## 写死一个 Rect2 的结果是「引导框指着空白处」，比不画框更糟。
+##
+## 拿不到某个节点时**不给 focus**（只留文字），不要编一个矩形。
+func _build_guide_steps() -> Array:
+	# 战斗界面的底部（y≈592 往下）是塔牌栏与「按空格开始」提示，
+	# 引导面板的默认位置正好落在那一带，会把要讲的东西整块盖住（截图确认过）。
+	# 所以战斗里的每一步都统一上抬，而不是只抬讲塔牌那一步——
+	# 抬一步降一步会让面板在翻页时上下跳，比一直抬着更晃眼。
+	const BATTLE_LIFT := 300.0
+	var steps: Array = []
+
+	steps.append({
+		"text": "欢迎来到《守望》。你要守住撤离点，让民众一批批撤出去。",
+		"lift": BATTLE_LIFT,
+	})
+
+	var hud_rect := _hud_row_rect()
+	if hud_rect != Rect2():
+		steps.append({
+			"text": "屏幕上方这一条是费用、代币、波次和基地。费用只在战斗里用，代币只在关卡之间的商店里用，两者不能互换。",
+			"focus": hud_rect,
+			"lift": BATTLE_LIFT,
+		})
+	else:
+		steps.append({
+			"text": "屏幕上方一条是费用、代币、波次和基地。费用只在战斗里用，代币只在关卡之间的商店里用，两者不能互换。",
+			"lift": BATTLE_LIFT,
+		})
+
+	var cards_rect := _card_bar_rect()
+	if cards_rect != Rect2():
+		steps.append({
+			"text": "左下角这几张是塔牌。点一张选中它，鼠标在地图上滑动时，能建的格子会亮绿框、已经有塔的亮蓝框、不合适的亮红框。点绿框就能建造。",
+			"focus": cards_rect,
+			"lift": BATTLE_LIFT,
+		})
+	else:
+		steps.append({
+			"text": "左下角是塔牌栏。点一张选中它，鼠标在地图上滑动时，能建的格子会亮绿框、已经有塔的亮蓝框、不合适的亮红框。点绿框就能建造。",
+			"lift": BATTLE_LIFT,
+		})
+
+	steps.append({
+		"text": "费用会随时间自动恢复，每击杀一个敌人也会涨。选中的塔牌再点一次就取消选择，鼠标右键也能取消。",
+		"lift": BATTLE_LIFT,
+	})
+
+	steps.append({
+		"text": "准备好之后按 空格 开始第 1 波。撑过全部波次就算守住这一关，按 ESC 随时可以暂停。",
+		"lift": BATTLE_LIFT,
+	})
+
+	return steps
+
+
+## HUD 顶部那一条的屏幕矩形。整条 Bar 比只框一个「费用」更好认。
+func _hud_row_rect() -> Rect2:
+	if _hud == null:
+		return Rect2()
+	var bar := _hud.get_node_or_null("Bar") as Control
+	if bar == null:
+		return Rect2()
+	if bar.size.x <= 0.0 or bar.size.y <= 0.0:
+		return Rect2()
+	# Bar 的 anchors_preset = 10（贴顶横向拉满），位置尺寸就是屏幕坐标。
+	return Rect2(bar.global_position, bar.size)
+
+
+## 左下塔牌栏的屏幕矩形。
+##
+## 它在 HUD 这个 CanvasLayer 下、锚在左下角，global_position 已经是屏幕像素，
+## 不需要再换算。只框整个 Panel 而不是单张卡：玩家要先知道「这里有一栏」。
+func _card_bar_rect() -> Rect2:
+	if _card_bar == null:
+		return Rect2()
+	var panel := _card_bar.get_node_or_null("Panel") as Control
+	var target: Control = panel if panel != null else _card_bar
+	if target.size.x <= 0.0 or target.size.y <= 0.0:
+		return Rect2()
+	return Rect2(target.global_position, target.size)
 
 
 # ============================================================
