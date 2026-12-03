@@ -17,15 +17,15 @@
 | 编号 | 策划案要点 | 落地位置 | 状态 |
 | --- | --- | --- | --- |
 | E1 | 双资源：战斗内「费用」、关间「代币」，两套不能混用 | `GameState.fee` / `GameState.tokens`、`scripts/economy/fee_system.gd` | 定稿 |
-| E2 | 费用来源三条：每小关初始费用、战斗中基地定时产费、每击杀一名敌人 +50 | `fee_system.gd`、`data/economy.json` | 定稿（数值占位） |
+| E2 | 费用来源三条：每小关初始费用、战斗中基地定时产费、每击杀一名敌人按强度 +50/+45/+65 | `fee_system.gd`、`data/economy.json` | 定稿（数值占位） |
 | E3 | 拆塔可回收费用，返还比例待定 | `fee_system.gd`、`data/economy.json > fee.sell_refund_ratio` | 比例待定 |
 | E4 | 建造费用：A 100 / B 75 / C 150 | 读 `data/towers/towers.json`，不写死在代码里 | 定稿 |
 | E5 | 胜利后按基地剩余点数结算代币 | `scripts/economy/settlement.gd`、`data/economy.json > settlement` | 公式占位 |
 | E6 | 商店陈列 3 张塔牌 + 2 张技能牌 | `scripts/economy/shop.gd`、`data/shop/shop.json` | 定稿 |
-| E7 | 商店服务：两档升级（第二档更贵）、查看挑战、付费重置、出售卡牌 | 同上 | 定稿（价格占位） |
+| E7 | 商店服务：两档塔体强化（第二档更贵且更划算）、查看挑战、付费重置、出售卡牌 | 同上 | 定稿（价格占位） |
 | E8 | 进入第二大关后商店价格略有上涨 | `data/shop/shop.json > price_inflation` | 曲线占位 |
 | E9 | 技能牌售价一律暂定 50 代币 | `data/cards/cards.json` | 暂定 |
-| E10 | 塔牌效果是「解锁塔型」，不是一次性放置 | `scripts/cards/card_db.gd`、`GameState.unlocked_towers` | 定稿 |
+| E10 | 塔牌 = 解锁塔型 + 附赠一次免费建造：拿到牌就永久解锁对应塔型；用这张牌建塔会消耗牌、不扣费用，但解锁不撤回。A 是基础塔恒解锁（2026-12-03 方案 C） | `scripts/cards/card_db.gd`、`GameState.unlocked_towers` | 定稿 |
 | E11 | 起始牌组三套（塔组 / 技能组 / 混合组），可跳过；跳过只给 1 种基础炮台（A） | `data/start_decks/`、`scripts/economy/shop.gd > start_run_from_deck` | 定稿 |
 | E12 | 四张塔技能牌：加攻击力 / 加攻击范围 / 狂暴 / 修理 | `data/cards/cards.json`、`scripts/cards/skill_effects.gd` | 定稿 |
 | E13 | 两张地块技能：冰冻 / 毒气 | 同上 | 毒气待调整 |
@@ -90,7 +90,8 @@
 | `enemy_killed` | `enemy_id: int, reward: int` | P1 | P2、P3 | 敌人死亡；`reward` 传 0 时 P2 按 `data/enemies` 兜底 |
 | `tower_built` | `tower_id: int, tower_type: StringName` | P1 | P2、P3 | 建塔成功（扣费已在 `Fee.try_spend` 完成） |
 | `tower_sold` | `tower_id: int, refund: int` | P1 | P3 | 拆塔后通知；**退款本身由 `Fee.refund_tower()` 完成**，这条信号只用于显示，P2 不再监听它加费（否则会退两次） |
-| `base_lost` | `base_id: int` | P1 | P2、P3 | 一处基地被摧毁 |
+| `base_lost` | `base_id: int` | P1 | P2、P3 | 普通敌人漏到基地，扣 1 点（每基地 3 点） |
+| `base_destroyed` | `base_id: int, points_lost: int` | P1 | P2、P3 | Boss 直接摧毁基地，扣光该基地剩余点数（2026-12-03 新增，只增不改） |
 
 ### 3.3 牌与商店
 
@@ -119,8 +120,14 @@
 ```gdscript
 # ── P1：建造 ────────────────────────────────────────────
 # 推荐：把 BuildSystem 的两个 Callable 槽接到 P2 的适配器（建塔扣费 / 拆塔退款都自动处理）
+# 用塔牌建塔时改调 debit_with_card：消耗牌、不扣费用（牌已经在商店用代币买过）
+#   bridge.debit_with_card(card_id, stats) -> bool
 const BuildEconomyBridge := preload("res://scripts/economy/build_economy_bridge.gd")
 BuildEconomyBridge.attach($BuildSystem)   # 在战斗场景 _ready 里调一次
+
+# 同时把战斗事实流接到信号总线（装塔、击杀、基地、波次、胜负）
+const CombatFactsBridge := preload("res://scripts/economy/combat_facts_bridge.gd")
+CombatFactsBridge.attach(battle_events)   # battle_events 是 P1 的 CombatEvents 资源
 
 # 不接适配器、手动扣费时：
 if not Fee.try_spend(tower_cost, &"build"):
@@ -133,12 +140,15 @@ var refund := Fee.refund_tower(&"A")
 SignalBus.tower_sold.emit(tower_id, refund)
 
 # ── P1：全局升级加成 ────────────────────────────────────
-# 火力强化是全局增益，乘在塔的实际攻击力上；未购买返回 1.0（第二档 1.3）。
-var actual_attack := base_attack * Shop.get_attack_multiplier()
+# 塔体强化是全局增益，两项分别乘攻击、生命与攻速；未购买全 1.0（第二档 1.3）。
+var m := Shop.get_tower_upgrade_multipliers()
+var actual_attack := base_attack * m.attack
+var actual_max_hp := base_hp * m.hp
+var actual_interval := base_interval / m.attack_speed
 
 # ── P1：击杀 / 基地 ─────────────────────────────────────
 # 击杀发 enemy_killed(enemy_id, reward)；reward 传 0 时 P2 按 economy.json 兜底 +50。
-# 基地被撞发 base_lost(base_id)，P2 扣 1 点基地点数（占位规则）。
+# 普通敌人漏到基地发 base_lost(base_id)，P2 扣 1 点；Boss 撞基地发 base_destroyed(base_id, points_lost)，P2 扣光剩余点数。
 # 注意：P1 不要自己加费、不要自己改 tokens / station_index / base_points。
 
 # ── P1：本关开始与结束 ──────────────────────────────────
@@ -176,7 +186,7 @@ Settlement.start_run(deck_id)          # 选完牌组；跳过选择传 &""
 Shop.open_shop(GameState.station_index) # 商店场景 _ready 调一次
 Shop.buy_tower_card(&"tower_B")
 Shop.buy_skill_card(&"skill_attack_up")
-Shop.buy_upgrade(&"damage")
+Shop.buy_upgrade(&"tower")
 Shop.reroll()
 Shop.sell_card(&"skill_repair")
 Shop.close_shop()                      # P2 收到后推进到下一关
@@ -248,15 +258,15 @@ Shop.get_panel_state()          # 商店面板一次刷新全都要：# 一个�
 | --- | --- | --- |
 | 陈列 | 3 张塔牌 + 2 张技能牌 | 槽位数定稿 |
 | 技能牌售价 | 一律 | 50 代币（暂定） |
-| 塔牌售价 | 策划案未给 | 占位：A 100 / B 75 / C 150（= 建造费用） |
-| 两档升级 | 全局增益，第二档更贵 | 占位：火力 60 / 130；产能 50 / 110（不乘涨价） |
-| 重置商店 | 付费 | 首次 20，每次 +10，每关 ≤3 次，进新关重置 |
-| 出售卡牌 | 返还 | 售价（基础价）的 50%，不随涨价上涨 |
-| 涨价 | 第二大关起 | 每关 +15%，封顶 ×1.75 |
+| 塔牌售价 | 策划案未给 | 2026-12-03 重定价：A 3 / B 2 / C 5 代币 |
+| 两档升级 | 全局增益，第二档更贵更划算 | 塔体强化（攻击/生命/攻速）：一档 3 代币 +10%，二档 7 代币 +30% |
+| 重置商店 | 付费 | 首次 1，每次 +1，每关 ≤3 次，进新关重置 |
+| 出售卡牌 | 返还 | 基础价 50%（技能牌和塔牌都可以卖；塔牌卖掉不影响已解锁塔型） |
+| 涨价 | 第二大关起 | 2026-12-03 手稿：不涨价（step=0，恒 1.0） |
 
-**塔牌槽的特殊规则**：塔牌的效果是「解锁塔型」，所以**已解锁的塔型不再上架**。后果是——
-选了「塔组」开局（A/B/C 全解锁）时，商店的 3 个塔牌槽会是空的；选「技能组」或「跳过」开局时才有 B、C 可买。
-P3 画面板时把空槽画成空位即可，不要补货。
+**塔牌槽的特殊规则（2026-12-03 改为纯随机）**：3 个塔牌槽从全部塔牌里随机抽，**不按「已解锁」过滤**。
+`tower_duplicates=true` 时同一张塔牌可以同时占多个槽位；`false` 时按不重复抽（当前只有 A/B/C 三种，不重复就等于每样一张）。
+已拥有的塔牌仍会再次出现：重复买到的牌不会重复解锁（已解锁），但会多一次免费建造。同一家商店里售出的槽位不能重复买，重置/下一家会重新抽。
 
 ## 6.6 已实现（2026-12-02，分支 `feat/p2-economy`）
 
@@ -273,9 +283,11 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | `data/economy.json`、`data/cards/cards.json`、`data/shop/shop.json`、`data/start_decks/index.json` | 数值 v2：结算 60+2.0/点、产费 15/4s 上限 20 次、退款 50% 且不超原扣费、资源硬上限、涨价封顶 1.75 | 通过 |
 | `scripts/economy/economy_config.gd` | 启动时的配置校验层（必填字段、类型、比例范围、档位递增、卡牌/塔型/牌组交叉引用、波次文件），并注入费用/代币上限 | 通过，0 错误 2 警告（缺 wave_02/03） |
 | `scripts/economy/build_economy_bridge.gd` | P1 `BuildSystem.debit/refund` 的适配器：扣费、退款幂等、退款不超过累计扣费、未知塔型拒绝 | 通过（7 条断言） |
+| `scripts/economy/combat_facts_bridge.gd` | P1 `CombatEvents.forward_fact` 的适配器：击杀按敌人类型查奖励、塔/基地/波次/胜负转正式信号 | 通过（7 条断言） |
+| `scripts/economy/kill_reward.gd` | 击杀奖励按敌人面板自动计算（血量/威胁系数可配，支持手填覆盖） | 通过（6 条断言） |
 | `docs/economy-model.md` | 经济模型：公式、参数来源、防膨胀机制、五关模拟、问题清单 | 文档 |
 
-回归方式：工程里有 33 组冒烟断言（原 26 组 + 配置校验、数值集中、击杀去重、资源上下限、D6 开关与重置上限、第二关涨价、适配器幂等/上限），在 `feat/p2-economy` 分支上跑
+回归方式：工程里有 38 组冒烟断言（原 26 组 + 配置校验、数值集中、击杀去重、资源上下限、D6 开关与重置上限、第二关涨价、适配器幂等/上限、按强度奖励、事实桥），在 `feat/p2-economy` 分支上跑
 `godot --headless --path . res://.tmp/smoke.tscn` 全绿；经济模拟跑 `res://.tmp/econ_sim.tscn`。两个测试脚本都不入库。
 
 ## 7. 经济数值定稿（2026-12-02，P2）
@@ -286,17 +298,20 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | 项 | 影响 | 定稿值 | 状态 |
 | --- | --- | --- | --- |
 | 拆塔返还比例 | `fee/sell_refund_ratio` | 50%（另有不超原扣费的上限） | 已定稿 |
+| 击杀奖励 | `economy.json > kill_reward` 公式 + `data/enemies` 面板 | 自动算：当前 A 50 / B 45 / C 65（血量 × 威胁系数） | 已定稿（2026-12-03 策划口径） |
 | 拆塔手续费 | `fee/sell_refund_fee` | 0 | 已定稿 |
 | 每小关初始费用 | `fee/initial_fee` | 100 | 已定稿 |
 | 基地产费节奏与上限 | `fee/passive_income` | 15 / 4s，每关 ≤20 次 | 已定稿 |
-| 代币结算公式 | `settlement` | 60 + 剩余点数 ×2.0，单关 ≤300 | 已定稿 |
-| 各关基地点数与基地数量 | `stations` | 20/25/30/35/40，基地数 1→2 | 已定稿 |
-| 塔牌售价 | `cards.json` | 同建造费用（75/100/150） | 已定稿 |
-| 两档升级的具体增益与价格 | `shop.json > upgrades` | 见 6.5，不乘涨价 | 已定稿 |
-| 重置商店价格与次数 | `shop.json > reroll` | 20 起、每次 +10、每关 ≤3 次 | 已定稿 |
-| 第二关起涨价曲线 | `shop.json > price_inflation` | +15%/关，封顶 1.75 | 已定稿 |
-| 起始牌组卡表 | `data/start_decks/index.json` | 塔组 / 技能组（保留 A）/ 混合组（A+C+修理+冰冻） | 已定稿 |
+| 代币结算公式 | `settlement` | 剩余基地点数 ×1（每基地 3 点，1 点 = 1 代币） | 已定稿（2026-12-03） |
+| 各关基地点数与基地数量 | `stations` | 每基地 3 点，本关合计 3/3/6/6/6，基地数 1→2 | 已定稿（2026-12-03） |
+| 塔牌售价 | `cards.json` | A3 / B2 / C5 代币 | 已定稿（2026-12-03 重定价） |
+| 塔牌作用 | `Cards.consume_tower_card()` / `BuildEconomyBridge.debit_with_card()` | 解锁对应塔型 + 一次免费建造；消耗牌不扣费用、解锁保留；A 基础塔恒解锁 | 已定稿（2026-12-03 方案 C） |
+| 两档升级的具体增益与价格 | `shop.json > upgrades` | 塔攻击/生命/攻速 +10% / +30%，3 / 7 代币 | 已定稿（2026-12-03 手稿） |
+| 重置商店价格与次数 | `shop.json > reroll` | 1 起、每次 +1、每关 ≤3 次 | 已定稿 |
+| 第二关起涨价曲线 | `shop.json > price_inflation` | 不涨价（step=0） | 已定稿（2026-12-03 手稿） |
+| 起始牌组卡表 | `data/start_decks/index.json` | 三选一，每套 3 张：塔组 A/B/C、技能组 3 技能、混合组 A+C+修理；A 基础恒解锁，B/C 由牌组或商店塔牌解锁 | 已定稿（2026-12-03 方案 C） |
 | 每关击杀数与时长（模拟用） | `stations.planning_*` | 18/24/33/44/60，75–115 秒 | 待 P1 波次文件复核（跨域依赖，非经济数值未定） |
+| 挑战内容 | `Shop.get_challenge_info()` | 免费查看下一波敌人构成（读 data/waves） | 已定稿（2026-12-03） |
 | D6 降级开关 | `shop.json > features` | 挑战、重置都可关 | 已就绪 |
 | 加攻击范围的持续时间与 4×4 方阵偏移 | `cards.json` | 25 秒，居中 | 仍待主策划（战斗口径） |
 | 毒气是否敌我同伤、是否保留 | `cards.json` | 按策划案：同伤、保留 | 仍待主策划（战斗口径） |
@@ -376,4 +391,14 @@ GameState.tokens                # 当前总代币
 2. 有没有把数值**写死在代码里**（应该在 `data/`）？
 3. 有没有**跨轨**（用代币补费用、用费用买牌）？
 4. 有没有**改已冻结的信号名或字段名**？
+
+
+
+
+
+
+
+
+
+
 

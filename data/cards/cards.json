@@ -1,7 +1,7 @@
 {
   "_schema": "cards/v1",
   "_source": "docs/plan-v2.0-master.docx 第 6 章「技能牌与效果结算」+ 第 4 章表 3（塔）",
-  "_status": "技能牌售价 50 为策划案暂定（P2 沿用）；塔牌售价为 P2 定稿（取建造费用）",
+  "_status": "2026-12-03 按新代币量级（每关 3–6）整体下调：技能牌 2、塔牌 A3/B2/C5；策划原文的 50 是旧代币量级，已随商店重定价",
   "_owner": "P2（星辰）",
   "_units": "duration 为秒；范围用格数；倍率为乘数",
   "tower_cards": [
@@ -10,27 +10,27 @@
       "kind": "tower",
       "name": "直线输出塔",
       "tower_type": "A",
-      "price": 100,
+      "price": 3,
       "desc": "沿朝向覆盖整条射线的单体输出",
-      "_price_status": "P2 定稿：策划案未给塔牌商店售价，取建造费用"
+      "_price_status": "2026-12-03 重定价：3 代币（约等于一关收入）"
     },
     {
       "id": "tower_B",
       "kind": "tower",
       "name": "阻挡塔",
       "tower_type": "B",
-      "price": 75,
+      "price": 2,
       "desc": "高生命值，阻挡敌人前进，不主动攻击",
-      "_price_status": "P2 定稿：同上"
+      "_price_status": "2026-12-03 重定价：2 代币（最便宜，第一关就能买）"
     },
     {
       "id": "tower_C",
       "kind": "tower",
       "name": "范围输出塔",
       "tower_type": "C",
-      "price": 150,
+      "price": 5,
       "desc": "锁定一个目标后，对范围内全部敌人结算 350 特殊伤害",
-      "_price_status": "P2 定稿：同上"
+      "_price_status": "2026-12-03 重定价：5 代币（大件，要攒 1–2 关）"
     }
   ],
   "skill_cards": [
@@ -38,7 +38,7 @@
       "id": "skill_attack_up",
       "kind": "tower_skill",
       "name": "加攻击力",
-      "price": 50,
+      "price": 2,
       "target": "tower",
       "requires_attack_min": 1,
       "duration": 25.0,
@@ -55,7 +55,7 @@
       "id": "skill_range_up",
       "kind": "tower_skill",
       "name": "加攻击范围",
-      "price": 50,
+      "price": 2,
       "target": "tower",
       "requires_attack_min": 1,
       "duration": 25.0,
@@ -73,7 +73,7 @@
       "id": "skill_berserk",
       "kind": "tower_skill",
       "name": "狂暴模式",
-      "price": 50,
+      "price": 2,
       "target": "tower",
       "requires_attack_min": 1,
       "duration": 15.0,
@@ -90,7 +90,7 @@
       "id": "skill_repair",
       "kind": "tower_skill",
       "name": "修理",
-      "price": 50,
+      "price": 2,
       "target": "tower",
       "requires_attack_min": 0,
       "duration": 7.0,
@@ -109,7 +109,7 @@
       "id": "skill_freeze",
       "kind": "cell_skill",
       "name": "冰冻",
-      "price": 50,
+      "price": 2,
       "target": "cell",
       "duration": 30.0,
       "requires_empty_cell": true,
@@ -128,7 +128,7 @@
       "id": "skill_poison",
       "kind": "cell_skill",
       "name": "毒气",
-      "price": 50,
+      "price": 2,
       "target": "cell",
       "duration": 10.0,
       "requires_empty_cell": false,
@@ -148,6 +148,7 @@
     }
   ]
 }
+
 
 
 

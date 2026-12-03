@@ -39,6 +39,7 @@ func _ready() -> void:
 	SignalBus.station_cleared.connect(_on_station_cleared)
 	SignalBus.station_failed.connect(_on_station_failed)
 	SignalBus.base_lost.connect(_on_base_lost)
+	SignalBus.base_destroyed.connect(_on_base_destroyed)
 	SignalBus.shop_closed.connect(_on_shop_closed)
 
 
@@ -51,6 +52,9 @@ func _ready() -> void:
 func start_run(deck_id: StringName) -> void:
 	GameState.reset_run()
 	GameState.total_stations = maxi(_stations.size(), 1)
+	# 2026-12-03 方案 C：A 是基础塔恒解锁；B/C 靠塔牌解锁（商店买或牌组自带）。
+	# 塔牌被消耗后解锁不会撤回（解锁是独立状态）。
+	GameState.unlock_tower(&"A")
 	Cards.apply_start_deck(deck_id)
 	SignalBus.run_started.emit()
 
@@ -73,9 +77,14 @@ func advance_to_next_station() -> bool:
 # 信号处理
 # ============================================================
 
-## 一处基地被摧毁 → 扣 1 点基地点数（占位规则，见 docs/p2-scope.md 第 7 节）。
+## 普通敌人漏到基地 → 扣 1 点（每基地 3 点，2026-12-03 策划口径）。
 func _on_base_lost(_base_id: int) -> void:
 	GameState.change_base_points(-1)
+
+
+## Boss 直接摧毁基地 → 扣掉该基地剩余点数（具体数值由 P1 传，P2 只结算）。
+func _on_base_destroyed(_base_id: int, points_lost: int) -> void:
+	GameState.change_base_points(-maxi(points_lost, 0))
 
 
 ## 本关胜利：按基地剩余点数结算代币。同一关只结算一次。
@@ -146,3 +155,7 @@ func _base_points_for(station_index: int) -> int:
 	# 配置里没有这一关（例如关数被改动过），给一个保守值而不是 0：0 会让本关直接失败。
 	push_warning("Settlement: data/economy.json 的 stations 里没有第 %d 关，按 %d 点兜底" % [station_index, FALLBACK_STATION_BASE_POINTS])
 	return FALLBACK_STATION_BASE_POINTS
+
+
+
+

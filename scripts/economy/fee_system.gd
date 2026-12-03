@@ -23,6 +23,9 @@ extends Node
 
 const ECONOMY_PATH := "res://data/economy.json"
 const TOWERS_PATH := "res://data/towers/towers.json"
+const ENEMIES_PATH := "res://data/enemies/enemies.json"
+## 奖励公式。单独成文件，测试和配置校验也用它，避免三处各写一份。
+const KillReward := preload("res://scripts/economy/kill_reward.gd")
 
 ## 配置缺失时的保守回退：宁可少给钱，也不能凭空造钱。
 ## 正常值全部来自 data/economy.json，改数值不要改这里。
@@ -160,10 +163,40 @@ func get_initial_fee() -> int:
 	return _initial_fee
 
 
-## 单个敌人能提供的击杀费用（P1 传 0 时的兜底值）。
+## 单个敌人能提供的击杀费用（P1 传 0 时的兜底值，取 economy.json 的默认值）。
 func get_kill_reward() -> int:
 	return _kill_reward_default
 
+
+## 按敌人类型查击杀奖励（2026-12-03 主策划口径：击杀所得按敌人强度决定）。
+## 奖励不是写死的表，而是由 data/economy.json 的 kill_reward 从敌人面板算出来：
+## 血量基准 + 特殊能力加成 + 取整/夹紧。调敌人血量后奖励自动跟着变。
+## 未知类型返回 economy.json 的兜底值 50，保证不会因为配置漏项少发钱。
+func get_kill_reward_for(enemy_type: StringName) -> int:
+	var enemies := JsonConfig.load_dict(ENEMIES_PATH)
+	var config := JsonConfig.get_dict(JsonConfig.load_dict(ECONOMY_PATH), "kill_reward")
+	for entry in JsonConfig.get_array(enemies, "enemies"):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var enemy: Dictionary = entry
+		if String(enemy.get("id", "")) == String(enemy_type):
+			return KillReward.resolve(enemy, config)
+	if String(enemy_type) != "":
+		push_warning("Fee: 未知敌人类型 %s，击杀奖励按 %d 兜底" % [enemy_type, _kill_reward_default])
+	return _kill_reward_default
+
+
+## 全部敌人的当前击杀奖励，给策划/测试对照用：{"A": 50, "B": 45, "C": 65}。
+func get_kill_reward_preview() -> Dictionary:
+	var enemies := JsonConfig.load_dict(ENEMIES_PATH)
+	var config := JsonConfig.get_dict(JsonConfig.load_dict(ECONOMY_PATH), "kill_reward")
+	var result: Dictionary = {}
+	for entry in JsonConfig.get_array(enemies, "enemies"):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var enemy: Dictionary = entry
+		result[String(enemy.get("id", ""))] = KillReward.resolve(enemy, config)
+	return result
 
 ## 打满产费上限能拿到的总费用，测试与模拟用。
 func get_passive_cap() -> int:
@@ -190,8 +223,9 @@ func _on_station_ended(_station_index: int) -> void:
 	_income_timer.stop()
 
 
-## 击杀奖励。reward 是 P1 从 data/enemies 读到的值；传 0 时按 economy.json 的默认值兜底。
-## 同一个 enemy_id 一关只算一次：P1 若在死亡动画里重复发信号，代币/费用会翻倍。
+## 击杀奖励。reward 由 CombatFactsBridge 按敌人类型查 data/enemies 后传入；
+## 传 0 时按 economy.json 的默认值兜底。同一个 enemy_id 一关只算一次：
+## P1 若在死亡动画里重复发信号，费用会翻倍。
 func _on_enemy_killed(enemy_id: int, reward: int) -> void:
 	if _kill_dedupe and enemy_id != 0:
 		if _killed_ids.has(enemy_id):
@@ -229,3 +263,4 @@ func _on_income_tick() -> void:
 	_passive_ticks += 1
 	if _passive_max_ticks > 0 and _passive_ticks >= _passive_max_ticks:
 		_income_timer.stop()
+

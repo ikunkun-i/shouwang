@@ -17,6 +17,8 @@ const ECONOMY_PATH := "res://data/economy.json"
 const SHOP_PATH := "res://data/shop/shop.json"
 const CARDS_PATH := "res://data/cards/cards.json"
 const TOWERS_PATH := "res://data/towers/towers.json"
+const ENEMIES_PATH := "res://data/enemies/enemies.json"
+const KillReward := preload("res://scripts/economy/kill_reward.gd")
 const DECKS_PATH := "res://data/start_decks/index.json"
 const WAVES_INDEX_PATH := "res://data/waves/index.json"
 
@@ -25,7 +27,7 @@ const FALLBACK_FEE_CAP := 9999
 const FALLBACK_TOKENS_CAP := 99999
 
 ## 已知的升级效果类型。加新类型时这里和 shop.gd / Fee 的读取处一起改。
-const KNOWN_UPGRADE_EFFECTS := ["tower_attack_multiplier", "passive_income_multiplier"]
+const KNOWN_UPGRADE_EFFECTS := ["tower_attack_multiplier", "tower_hp_multiplier", "tower_attack_speed_multiplier"]
 
 
 ## 把 data/economy.json 的硬上限写进 GameState。调用一次即可。
@@ -45,6 +47,7 @@ static func check() -> Dictionary:
 	var cards := JsonConfig.load_dict(CARDS_PATH)
 	var towers := JsonConfig.load_dict(TOWERS_PATH)
 	var decks := JsonConfig.load_dict(DECKS_PATH)
+	var enemies := JsonConfig.load_dict(ENEMIES_PATH)
 
 	if economy.is_empty():
 		errors.append("economy.json 读不到或不是合法 JSON")
@@ -69,6 +72,7 @@ static func check() -> Dictionary:
 		_check_cards(cards, tower_ids, errors, warnings)
 		_check_decks(decks, cards, tower_ids, errors, warnings)
 
+	_check_enemies(enemies, economy, errors, warnings)
 	_check_waves(warnings)
 
 	return {"errors": errors, "warnings": warnings}
@@ -159,6 +163,7 @@ static func _check_stations(economy: Dictionary, errors: Array[String], warnings
 		return
 
 	var total := stations.size()
+	var per_base := JsonConfig.get_int(economy, "base_points_per_base", 0)
 	for i in stations.size():
 		var entry: Variant = stations[i]
 		if typeof(entry) != TYPE_DICTIONARY:
@@ -169,6 +174,12 @@ static func _check_stations(economy: Dictionary, errors: Array[String], warnings
 			errors.append("stations[%d].index 必须是 %d（数组顺序与 index 必须一致）" % [i, i])
 		if int(station.get("base_points", 0)) <= 0:
 			errors.append("stations[%d].base_points 必须为正" % i)
+		elif per_base > 0:
+			var expected_points := per_base * maxi(int(station.get("base_count", 1)), 1)
+			if int(station.get("base_points", 0)) != expected_points:
+				errors.append("stations[%d].base_points=%d 与「每基地 %d 点 × %d 个基地 = %d」不符" % [
+					i, int(station.get("base_points", 0)), per_base, int(station.get("base_count", 1)), expected_points,
+				])
 		if int(station.get("planning_kills", 0)) < 0:
 			errors.append("stations[%d].planning_kills 不能为负" % i)
 		if float(station.get("planning_duration", 0.0)) <= 0.0:
@@ -219,8 +230,8 @@ static func _check_shop(shop: Dictionary, errors: Array[String], warnings: Array
 		errors.append("shop.price_inflation.max_multiplier 不能小于 1（会变成全场打折）")
 
 	var upgrades := JsonConfig.get_array(shop, "upgrades")
-	if upgrades.size() != 2:
-		warnings.append("shop.upgrades 现有 %d 项，策划案写的是两档升级服务" % upgrades.size())
+	if upgrades.size() > 1:
+		warnings.append("shop.upgrades 现有 %d 项；主策划 2026-12-03 口径是「一项塔体强化、两档」，多出来的项请确认" % upgrades.size())
 	var seen_ids: Array[String] = []
 	for entry in upgrades:
 		if typeof(entry) != TYPE_DICTIONARY:
@@ -235,9 +246,10 @@ static func _check_shop(shop: Dictionary, errors: Array[String], warnings: Array
 		seen_ids.append(upgrade_id)
 
 		var tiers: Array = upgrade.get("tiers", [])
-		if tiers.size() < 2:
-			warnings.append("升级 %s 只有 %d 档，策划案要求两档" % [upgrade_id, tiers.size()])
+		if tiers.size() != 2:
+			warnings.append("升级 %s 有 %d 档，主策划要求正好两档" % [upgrade_id, tiers.size()])
 		var last_price := -1
+		var previous_gain := 0.0
 		for j in tiers.size():
 			if typeof(tiers[j]) != TYPE_DICTIONARY:
 				errors.append("升级 %s 的第 %d 档不是对象" % [upgrade_id, j + 1])
@@ -250,15 +262,28 @@ static func _check_shop(shop: Dictionary, errors: Array[String], warnings: Array
 				errors.append("升级 %s 第 %d 档价格必须为正" % [upgrade_id, j + 1])
 			elif last_price >= 0 and price <= last_price:
 				errors.append("升级 %s 第 %d 档没比上一档贵（%d ≤ %d），不符合「第二档更贵」" % [upgrade_id, j + 1, price, last_price])
-			last_price = price
 
-			var effect: Dictionary = tier.get("effect", {})
-			var effect_type := String(effect.get("type", ""))
-			if not KNOWN_UPGRADE_EFFECTS.has(effect_type):
-				errors.append("升级 %s 第 %d 档的效果类型未知：%s" % [upgrade_id, j + 1, effect_type])
-			var value := float(effect.get("value", 0.0))
-			if value <= 1.0 or value > 3.0:
-				warnings.append("升级 %s 第 %d 档倍率 %.2f 不在 (1,3] 内，确认是否手滑" % [upgrade_id, j + 1, value])
+			var effects: Dictionary = tier.get("effects", {})
+			if effects.is_empty():
+				errors.append("升级 %s 第 %d 档缺少 effects（塔攻击/生命/攻速倍率）" % [upgrade_id, j + 1])
+			for effect_type in effects.keys():
+				if not KNOWN_UPGRADE_EFFECTS.has(String(effect_type)):
+					errors.append("升级 %s 第 %d 档的效果类型未知：%s" % [upgrade_id, j + 1, effect_type])
+					continue
+				var value := float(effects[effect_type])
+				if value <= 1.0 or value > 3.0:
+					warnings.append("升级 %s 第 %d 档 %s 倍率 %.2f 不在 (1,3] 内，确认是否手滑" % [upgrade_id, j + 1, effect_type, value])
+				if j == 0:
+					previous_gain = maxf(previous_gain, value - 1.0)
+			if j == 1 and last_price > 0 and previous_gain > 0.0:
+				var gain := 0.0
+				for effect_type in effects.keys():
+					gain = maxf(gain, float(effects[effect_type]) - 1.0 - previous_gain)
+				var tier1_gain_per_token := previous_gain / float(maxi(last_price, 1))
+				var tier2_gain_per_token := gain / float(maxi(price - last_price, 1))
+				if tier2_gain_per_token < tier1_gain_per_token:
+					warnings.append("升级 %s 第二档每代币收益低于第一档（%.2f vs %.2f），与「第二档更划算」不符" % [upgrade_id, tier2_gain_per_token, tier1_gain_per_token])
+			last_price = price
 
 	if not shop.has("features"):
 		warnings.append("shop.features 缺失，D6 降级开关不可用")
@@ -350,6 +375,67 @@ static func _check_decks(decks: Dictionary, cards: Dictionary, tower_ids: Array[
 				errors.append("skip_option 解锁了不存在的塔型 %s" % String(raw_type))
 
 
+static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Array[String], warnings: Array[String]) -> void:
+	if enemies.is_empty():
+		errors.append("enemies.json 读不到或不是合法 JSON")
+		return
+	var reward_cfg := JsonConfig.get_dict(economy, "kill_reward")
+	var mode := String(reward_cfg.get("mode", "auto"))
+	if not ["auto", "table", "auto_with_override"].has(mode):
+		errors.append("kill_reward.mode 只能是 auto / table / auto_with_override，当前 %s" % mode)
+	if JsonConfig.get_float(reward_cfg, "base_reward", 0.0) <= 0.0:
+		errors.append("kill_reward.base_reward 必须为正")
+	if JsonConfig.get_float(reward_cfg, "reference_hp", 0.0) <= 0.0:
+		errors.append("kill_reward.reference_hp 必须为正")
+	if JsonConfig.get_float(reward_cfg, "reference_speed", 0.0) <= 0.0:
+		errors.append("kill_reward.reference_speed 必须为正")
+	if int(reward_cfg.get("round_to", 0)) < 1:
+		errors.append("kill_reward.round_to 必须 ≥ 1")
+	if int(reward_cfg.get("min_reward", 0)) >= int(reward_cfg.get("max_reward", 0)):
+		errors.append("kill_reward.min_reward 必须小于 max_reward")
+
+	var list := JsonConfig.get_array(enemies, "enemies")
+	if list.size() != 3:
+		warnings.append("enemies 现有 %d 种，策划案拍板为 3 种" % list.size())
+	var seen: Array[String] = []
+	var rewards: Dictionary = {}
+	for entry in list:
+		if typeof(entry) != TYPE_DICTIONARY:
+			errors.append("enemies 里有非对象项")
+			continue
+		var enemy: Dictionary = entry
+		var enemy_id := String(enemy.get("id", ""))
+		if enemy_id.is_empty():
+			errors.append("enemies 里有一项没有 id")
+			continue
+		if seen.has(enemy_id):
+			errors.append("敌人 id 重复：%s" % enemy_id)
+		seen.append(enemy_id)
+		if not ["A", "B", "C"].has(enemy_id):
+			warnings.append("未知敌人类型 %s（策划案只有 A/B/C）" % enemy_id)
+		if float(enemy.get("hp", 0.0)) <= 0.0:
+			errors.append("敌人 %s 的 hp 必须为正" % enemy_id)
+
+		var declared := int(enemy.get("reward_fee", 0))
+		if mode == "table" and declared <= 0:
+			errors.append("table 模式下敌人 %s 的 reward_fee 必须为正" % enemy_id)
+		if mode == "auto" and declared > 0:
+			warnings.append("auto 模式会忽略敌人 %s 手填的 reward_fee=%d；要覆盖请把 mode 改成 auto_with_override" % [enemy_id, declared])
+		var reward := KillReward.resolve(enemy, reward_cfg)
+		rewards[enemy_id] = reward
+		if reward < 20 or reward > 120:
+			warnings.append("敌人 %s 按公式算出击杀奖励 %d，超出经验区间 [20,120]，确认系数" % [enemy_id, reward])
+
+	if rewards.size() >= 2:
+		var values := rewards.values()
+		var same := true
+		for value in values:
+			if int(value) != int(values[0]):
+				same = false
+				break
+		if same:
+			warnings.append("所有敌人的击杀奖励算出来相同；若口径是「按强度定价」，确认血量/加成是否漏改")
+
 static func _check_waves(warnings: Array[String]) -> void:
 	var index := JsonConfig.load_dict(WAVES_INDEX_PATH)
 	if index.is_empty():
@@ -371,3 +457,7 @@ static func _tower_ids(towers: Dictionary) -> Array[String]:
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	return ids
+
+
+
+

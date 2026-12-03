@@ -7,6 +7,10 @@ extends Node
 ## 铁律：这里只碰 GameState.tokens，一行都不碰 GameState.fee。
 
 const SHOP_PATH := "res://data/shop/shop.json"
+const WAVES_INDEX_PATH := "res://data/waves/index.json"
+const ENEMIES_PATH := "res://data/enemies/enemies.json"
+## 两档升级服务的 id（2026-12-03 起只有这一项：塔体强化）。
+const UPGRADE_ID := &"tower"
 
 var _config: Dictionary = {}
 ## 当前陈列：[{kind, card_id, price, sold, name, desc}]
@@ -107,14 +111,8 @@ func _buy_offer(card_id: StringName) -> bool:
 		SignalBus.purchase_failed.emit(&"sold_out", int(offer.get("price", 0)), GameState.tokens)
 		return false
 
-	# 已解锁的塔型不再上架，这条只防手滑重复买。
-	if String(offer.get("kind", "")) == "tower":
-		var card := Cards.get_card(card_id)
-		var tower_type := StringName(String(card.get("tower_type", "")))
-		if GameState.is_tower_unlocked(tower_type):
-			SignalBus.purchase_failed.emit(&"already_owned", int(offer.get("price", 0)), GameState.tokens)
-			return false
-
+	# 2026-12-03 策划口径：塔牌不过滤，允许重复购买。重复的塔牌只是再进一张牌，
+	# 已解锁的塔型不会重复解锁（GameState.unlock_tower 幂等）。
 	var price := int(offer.get("price", 0))
 	if not _spend_tokens(price):
 		SignalBus.purchase_failed.emit(&"insufficient_tokens", price, GameState.tokens)
@@ -127,17 +125,15 @@ func _buy_offer(card_id: StringName) -> bool:
 	return true
 
 
-## 出售技能牌，返还售价的固定比例（比例在 data/shop/shop.json）。
-## 塔牌不能卖：卖掉塔牌等于把已解锁的塔型收回，会把 P1 那边的塔变成"非法存在"。
+## 出售手牌，返还基础售价的固定比例（比例在 data/shop/shop.json）。
+## 2026-12-03 起塔牌是「免费放置券」而不是解锁凭证，卖掉它不会影响已解锁塔型，
+## 所以塔牌也可以卖（返还 50%，低于买入价，不能倒卖）。
 func sell_card(card_id: StringName) -> bool:
 	if not _is_open:
 		SignalBus.purchase_failed.emit(&"shop_closed", 0, GameState.tokens)
 		return false
 	var card := Cards.get_card(card_id)
 	if card.is_empty():
-		return false
-	if String(card.get("kind", "")) == "tower":
-		SignalBus.purchase_failed.emit(&"cannot_sell_tower", 0, GameState.tokens)
 		return false
 	if not GameState.has_card(card_id):
 		SignalBus.purchase_failed.emit(&"not_in_deck", 0, GameState.tokens)
@@ -206,40 +202,87 @@ func reroll() -> bool:
 	return true
 
 
-## 「查看挑战」：策划案只给了入口，没有玩法，这里先把配置原样交给 P3 显示。
-## 降级开关关闭时返回空字典，P3 据此隐藏入口。
+## 「查看挑战」= 免费查看下一关的敌方信息（主策划 2026-12-03：挑战就是下一波的怪物信息）。
+## 数据从 data/waves 汇总；文件缺失时返回 available=false，P3 显示占位文案即可。
 func get_challenge_info() -> Dictionary:
 	if not _challenge_enabled:
 		return {}
-	return JsonConfig.get_dict(_config, "challenge")
+	var result := {
+		"available": false,
+		"title": "挑战：下一关敌情",
+		"waves": [],
+		"enemy_names": _enemy_names(),
+		"note": "",
+	}
+	var index := JsonConfig.load_dict(WAVES_INDEX_PATH)
+	if index.is_empty():
+		result["note"] = "波次数据未就绪"
+		return result
+	for raw_name in JsonConfig.get_array(index, "waves"):
+		var file_name := String(raw_name)
+		var path := "res://data/waves/" + file_name
+		if not FileAccess.file_exists(path):
+			continue
+		var wave := JsonConfig.load_dict(path)
+		var counts: Dictionary = {}
+		var total := 0
+		for spawn in JsonConfig.get_array(wave, "spawns"):
+			if typeof(spawn) != TYPE_DICTIONARY:
+				continue
+			var enemy_id := String(spawn.get("enemy_id", ""))
+			var count := int(spawn.get("count", 0))
+			if enemy_id.is_empty() or count <= 0:
+				continue
+			counts[enemy_id] = int(counts.get(enemy_id, 0)) + count
+			total += count
+		result["waves"].append({"file": file_name, "enemies": counts, "total": total})
+	result["available"] = not (result["waves"] as Array).is_empty()
+	if not result["available"]:
+		result["note"] = "波次文件还没提交（P1 数据未就绪）"
+	return result
 
 
-## 火力强化（两档全局升级）对**全部塔**攻击力的倍率。未购买返回 1.0。
-## P1 算塔的实际攻击力时乘这个值：actual_attack = base_attack × Shop.get_attack_multiplier()。
-## 注意这是全局增益，不是逐塔升级。
-func get_attack_multiplier() -> float:
-	return _upgrade_effect_value(&"damage", "tower_attack_multiplier")
+## 敌人 id → 显示名，给挑战面板用。
+func _enemy_names() -> Dictionary:
+	var names: Dictionary = {}
+	for entry in JsonConfig.get_array(JsonConfig.load_dict(ENEMIES_PATH), "enemies"):
+		if typeof(entry) == TYPE_DICTIONARY:
+			names[String(entry.get("id", ""))] = String(entry.get("name", ""))
+	return names
 
 
-## 产能强化对基地产费的倍率。Fee 内部已经在用同一份数据，这里给界面显示用。
-func get_income_multiplier() -> float:
-	return _upgrade_effect_value(&"income", "passive_income_multiplier")
-
-
-func _upgrade_effect_value(upgrade_id: StringName, effect_type: String) -> float:
-	var tier := GameState.get_upgrade_tier(upgrade_id)
+## 两档塔体强化对**全部塔**的倍率。未购买返回全 1.0。
+## P1 算塔属性时用这个字典：
+##   var m := Shop.get_tower_upgrade_multipliers()
+##   attack = base_attack * m.attack
+##   max_hp = base_hp * m.hp
+##   interval = base_interval / m.attack_speed   # 攻速倍率乘在频率上
+## 注意这是全局增益，不是逐塔升级。第二档覆盖第一档（1.3，不叠乘）。
+func get_tower_upgrade_multipliers() -> Dictionary:
+	var result := {"attack": 1.0, "hp": 1.0, "attack_speed": 1.0}
+	var tier := GameState.get_upgrade_tier(UPGRADE_ID)
 	if tier <= 0:
-		return 1.0
-	var upgrade := _find_upgrade(upgrade_id)
-	if upgrade.is_empty():
-		return 1.0
-	var tier_data := _find_tier(upgrade, tier)
+		return result
+	var tier_data := _find_tier(_find_upgrade(UPGRADE_ID), tier)
 	if tier_data.is_empty():
-		return 1.0
-	var effect: Dictionary = tier_data.get("effect", {})
-	if String(effect.get("type", "")) != effect_type:
-		return 1.0
-	return float(effect.get("value", 1.0))
+		return result
+	var effects: Dictionary = tier_data.get("effects", {})
+	result["attack"] = float(effects.get("tower_attack_multiplier", 1.0))
+	result["hp"] = float(effects.get("tower_hp_multiplier", 1.0))
+	result["attack_speed"] = float(effects.get("tower_attack_speed_multiplier", 1.0))
+	return result
+
+
+## 旧接口保留：只要攻击倍率的地方（战斗飘字、面板）继续用。
+func get_attack_multiplier() -> float:
+	return float(get_tower_upgrade_multipliers()["attack"])
+
+
+## 产能强化已在 2026-12-03 按策划口径删除（升级改为塔体强化）。
+## 保留这个方法是为了不改 Fee 的调用点，恒定返回 1.0。
+func get_income_multiplier() -> float:
+	return 1.0
+
 
 
 # ============================================================
@@ -300,7 +343,7 @@ func get_upgrade_view_models() -> Array:
 	return views
 
 
-## 当前可以出售的牌（技能牌）。塔牌卖了会把已解锁塔型收回，所以不在列表里。
+## 当前可以出售的牌（技能牌 + 塔牌）。塔牌是免费放置券，卖掉不影响已解锁塔型。
 ## 每项：{card_id, name, refund, card}
 func get_sellable_cards() -> Array:
 	var ratio := JsonConfig.get_float(_config, "sell_refund_ratio", 0.5)
@@ -308,8 +351,6 @@ func get_sellable_cards() -> Array:
 	for card_id in GameState.deck:
 		var card := Cards.get_card(card_id)
 		if card.is_empty():
-			continue
-		if String(card.get("kind", "")) == "tower":
 			continue
 		views.append({
 			"card_id": card_id,
@@ -348,15 +389,21 @@ func _generate_offers() -> void:
 	var tower_slots := JsonConfig.get_int(slots, "tower_cards", 0)
 	var skill_slots := JsonConfig.get_int(slots, "skill_cards", 0)
 
-	# 塔牌：三张全上架，但已解锁的塔型不再出现。
-	var available_towers: Array = []
-	for card_id in Cards.get_ids_of_kind("tower"):
-		var card := Cards.get_card(card_id)
-		var tower_type := StringName(String(card.get("tower_type", "")))
-		if not GameState.is_tower_unlocked(tower_type):
-			available_towers.append(card_id)
-	for i in mini(tower_slots, available_towers.size()):
-		_offers.append(_make_offer(available_towers[i], "tower"))
+	# 塔牌：从全部塔牌里纯随机抽（2026-12-03 策划口径），不按「已解锁」过滤。
+	# tower_duplicates=true 时允许同一张塔牌占多个槽位；false 时按不重复抽。
+	var tower_pool: Array = Cards.get_ids_of_kind("tower")
+	var tower_mode := JsonConfig.get_string(_config, "offer_rules/tower_cards", "random")
+	if not tower_pool.is_empty():
+		if tower_mode == "all_available":
+			for i in mini(tower_slots, tower_pool.size()):
+				_offers.append(_make_offer(tower_pool[i], "tower"))
+		elif JsonConfig.get_bool(_config, "offer_rules/tower_duplicates", true):
+			for i in tower_slots:
+				_offers.append(_make_offer(tower_pool[randi_range(0, tower_pool.size() - 1)], "tower"))
+		else:
+			_shuffle(tower_pool)
+			for i in mini(tower_slots, tower_pool.size()):
+				_offers.append(_make_offer(tower_pool[i], "tower"))
 
 	# 技能牌：从六张里随机取，不重复。
 	var pool := Cards.get_all_skill_card_ids()
@@ -377,12 +424,19 @@ func _make_offer(card_id: StringName, kind: String) -> Dictionary:
 	}
 
 
+## 找这张牌第一个「还没卖出去」的槽位。塔牌槽允许重复，所以同一种牌可能占多个槽，
+## 不能直接返回第一个匹配项，否则第二个重复槽永远买不到。
 func _find_offer_index(card_id: StringName) -> int:
+	var fallback := -1
 	for i in _offers.size():
 		var offer: Dictionary = _offers[i]
-		if StringName(String(offer.get("card_id", ""))) == card_id:
+		if StringName(String(offer.get("card_id", ""))) != card_id:
+			continue
+		if not bool(offer.get("sold", false)):
 			return i
-	return -1
+		if fallback == -1:
+			fallback = i
+	return fallback
 
 
 func _spend_tokens(amount: int) -> bool:
@@ -434,3 +488,8 @@ func _shuffle(items: Array) -> void:
 		var tmp: Variant = items[i]
 		items[i] = items[j]
 		items[j] = tmp
+
+
+
+
+
