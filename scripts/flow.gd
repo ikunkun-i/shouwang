@@ -16,12 +16,18 @@ enum Screen { MAIN_MENU, DECK_SELECT, BRIEF, BATTLE, RESULT, SHOP }
 
 ## 界面 → 场景路径。全项目所有跨目录路径集中在这张表里：
 ## 别人的场景改了文件名，只改这里一行，不用满仓库找。
-## 注意：BATTLE / SHOP 指向 P1、P2 的场景，路径待他们确认。
+## 注意：SHOP 指向 P2 的场景，路径待他确认。
+## BATTLE 指向 scenes/battle/battle_formal.tscn —— 这是 P3 建的正式战斗场景，
+## 不是 P1 的 scenes/battle/battle.tscn。两个场景的塔/敌/航路/波次完全相同，
+## 区别只有根节点脚本：P1 那个挂 scenes/battle/tests/local_runner.gd（独立验收，
+## 不接 SignalBus/GameState），正式那个挂 scripts/battle_runner.gd（接进来了）。
+## 保留两个而不是改 P1 那个，是因为 P1 的 README 明确写了 local_runner 是他自己的
+## 验收装配器、可作为替换点，两边各自能跑才不互相拖。
 const SCENES := {
 	Screen.MAIN_MENU: "res://scenes/boot/main_menu.tscn",
 	Screen.DECK_SELECT: "res://scenes/boot/deck_select.tscn",
 	Screen.BRIEF: "res://scenes/ui/panels/pre_battle_screen.tscn",
-	Screen.BATTLE: "res://scenes/battle/battle.tscn",
+	Screen.BATTLE: "res://scenes/battle/battle_formal.tscn",
 	Screen.RESULT: "res://scenes/ui/panels/result_panel.tscn",
 	Screen.SHOP: "res://scenes/shop/shop.tscn",
 }
