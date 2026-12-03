@@ -9,6 +9,6 @@ func schedule() -> Array[Dictionary]:
 	for entry in entries:
 		for index in range(int(entry.get("count", 1))):
 			result.append({"time": float(entry.get("start", 0.0)) + index * float(entry.get("interval", 2.0)),
-				"kind": String(entry.get("kind", "A")), "route": int(entry.get("route", 0))})
+				"kind": String(entry.get("kind", "A")), "route": int(entry.get("route", 0)), "variant": StringName(entry.get("variant", ""))})
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 	return result

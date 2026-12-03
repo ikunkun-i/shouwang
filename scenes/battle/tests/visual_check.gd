@@ -4,18 +4,21 @@ func _initialize() -> void:
 	call_deferred("capture")
 
 func capture() -> void:
-	var battle: Node2D = load("res://scenes/battle/battle.tscn").instantiate()
+	var second := "--level2" in OS.get_cmdline_user_args()
+	var scene := "res://scenes/battle/battle_level_2.tscn" if second else "res://scenes/battle/battle.tscn"
+	var prefix := "/tmp/shouwang-level2" if second else "/tmp/shouwang"
+	var battle: Node2D = load(scene).instantiate()
 	root.add_child(battle)
 	current_scene = battle
 	await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("/tmp/shouwang-ready.png")
+	root.get_texture().get_image().save_png(prefix + "-ready.png")
 	var start := InputEventKey.new()
 	start.keycode = KEY_SPACE
 	start.pressed = true
 	battle._unhandled_key_input(start)
 	await create_timer(4.5).timeout
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("/tmp/shouwang-combat.png")
+	root.get_texture().get_image().save_png(prefix + "-combat.png")
 	print("P1_VISUAL_CAPTURE_COMPLETE")
 	quit()

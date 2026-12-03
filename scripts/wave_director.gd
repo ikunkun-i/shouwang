@@ -42,7 +42,7 @@ func _physics_process(delta: float) -> void:
 		return
 	elapsed += delta
 	while cursor < pending.size() and float(pending[cursor].time) <= elapsed:
-		spawn_enemy(String(pending[cursor].kind), int(pending[cursor].route))
+		spawn_enemy(String(pending[cursor].kind), int(pending[cursor].route), StringName(pending[cursor].get("variant", "")))
 		cursor += 1
 	if cursor == pending.size() and live_enemies().is_empty():
 		if wave_index == waves.size() - 1:
@@ -52,14 +52,14 @@ func _physics_process(delta: float) -> void:
 			if waiting >= waves[wave_index].delay_after_wave:
 				begin_next_wave()
 
-func spawn_enemy(kind: String, route_id: int) -> BattleEnemy:
-	if route_id < 0 or route_id >= track.routes.size():
-		push_error("波次引用不存在的航路：%d" % route_id)
+func spawn_enemy(kind: String, route_id: int, variant: StringName = &"") -> BattleEnemy:
+	if not track.has_route(route_id, variant):
+		push_error("波次引用不存在的航路/分支：%d / %s" % [route_id, variant])
 		return null
 	var enemy := preload("res://scenes/battle/enemy/enemy.tscn").instantiate() as BattleEnemy
 	serial += 1
 	enemy.name = "敌人%d" % serial
-	enemy.configure(EnemyData.make(kind), route_id, track)
+	enemy.configure(EnemyData.make(kind), route_id, track, variant)
 	enemy.tower_source = tower_source
 	enemy.on_killed = enemy_killed
 	enemy.on_arrived = enemy_arrived

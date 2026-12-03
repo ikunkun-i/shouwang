@@ -6,6 +6,8 @@ var enemy_source: Callable
 var events: CombatEvents
 var towers: Array[BattleTower] = []
 var serial := 0
+var placement_result = preload("res://scripts/data/placement_result.gd").new()
+var _building := false
 # 这是 P1 的依赖注入槽，不声称是 P2 现有接口名。P2 适配器提供 Callable。
 # debit 接收 TowerData，原子完成授权/扣费并返回 bool；refund 接收塔并返回 bool。
 var debit: Callable
@@ -14,25 +16,48 @@ var refund: Callable
 func live_towers() -> Array[BattleTower]:
 	return towers.filter(func(tower: BattleTower) -> bool: return is_instance_valid(tower) and not tower.dead)
 
-func validate(point: Vector2, stats: TowerData) -> int:
-	if stats == null or not stats.kind in ["A", "B", "C"]:
-		return -1
+func placement_reason(point: Vector2, stats: TowerData) -> StringName:
+	if track == null or stats == null or not stats.kind in ["A", "B", "C"]:
+		return &"invalid_kind"
 	var slot := track.nearest_slot(point)
+	if slot < 0:
+		return &"outside_slot"
 	if not track.is_available(slot):
-		return -1
-	if track.choose_facing(track.slots[slot]) == Vector2.ZERO:
-		return -1
-	return slot
+		return &"occupied"
+	var center := track.slots[slot]
+	# 即使两个不同塔位标识相邻，也不能让整格占地面积重叠。
+	for tower in live_towers():
+		var offset := (tower.position - center).abs()
+		if offset.x < BattleTrack.CELL - 0.001 and offset.y < BattleTrack.CELL - 0.001:
+			return &"overlap"
+	for blocked in track.blocked_cells:
+		var offset := (blocked - center).abs()
+		if offset.x < BattleTrack.CELL - 0.001 and offset.y < BattleTrack.CELL - 0.001:
+			return &"blocked"
+	if track.choose_facing(center) == Vector2.ZERO:
+		return &"no_facing"
+	return &""
+
+func validate(point: Vector2, stats: TowerData) -> int:
+	return track.nearest_slot(point) if placement_reason(point, stats) == &"" else -1
 
 func try_build(point: Vector2, stats: TowerData) -> BattleTower:
-	var slot := validate(point, stats)
-	if slot < 0 or not debit.is_valid():
+	if _building:
 		return null
-	# 扣费必须在位置、占用、朝向都验证通过后；缺少 P2 依赖直接拒绝。
-	# 回调须同步且不重入本方法；P1 从不计算或保存费用余额。
+	var reason := placement_reason(point, stats)
+	var slot := validate(point, stats)
+	if reason != &"" or not debit.is_valid():
+		placement_result.report(point, slot, reason if reason != &"" else &"economy_unavailable")
+		return null
+	# 所有空间判定通过才请求 P2 扣费；锁住同步回调，防止费用信号重入重复建塔。
+	_building = true
 	if not bool(debit.call(stats)):
+		_building = false
+		placement_result.report(point, slot, &"payment_rejected")
 		return null
 	var tower := create_tower(slot, stats)
+	_building = false
+	placement_result.report(point, slot, &"")
 	if events != null:
 		events.publish(&"tower_built", {"tower_id": tower.name, "slot_id": slot, "kind": stats.kind})
 	return tower
@@ -52,8 +77,14 @@ func try_sell(tower: BattleTower) -> bool:
 
 func place_fixture(point: Vector2, stats: TowerData) -> BattleTower:
 	# 仅独立测试预放单位，既不是购买，也不发 tower_built 避免误触发经济。
+	var reason := placement_reason(point, stats)
 	var slot := validate(point, stats)
-	return null if slot < 0 else create_tower(slot, stats)
+	if reason != &"":
+		placement_result.report(point, slot, reason)
+		return null
+	var tower := create_tower(slot, stats)
+	placement_result.report(point, slot, &"")
+	return tower
 
 func create_tower(slot: int, stats: TowerData) -> BattleTower:
 	var tower := preload("res://scenes/battle/tower/tower.tscn").instantiate() as BattleTower

@@ -5,6 +5,7 @@ var data: EnemyData
 var health: float
 var track: BattleTrack
 var route_id: int
+var route_variant: StringName = &""
 var progress := 0.0
 var tower_source: Callable
 var on_killed: Callable
@@ -16,16 +17,17 @@ var cooldown := 0.0
 var hit_flash := 0.0
 var blocked := false
 
-func configure(stats: EnemyData, route: int, route_track: BattleTrack) -> void:
+func configure(stats: EnemyData, route: int, route_track: BattleTrack, variant: StringName = &"") -> void:
 	data = stats
 	health = data.max_health
 	route_id = route
+	route_variant = variant
 	track = route_track
-	position = track.sample(route_id, 0.0)
+	position = track.sample(route_id, 0.0, route_variant)
 	cooldown = data.attack_interval
 
 func remaining_distance() -> float:
-	return maxf(0.0, track.route_length(route_id) - progress)
+	return maxf(0.0, track.route_length(route_id, route_variant) - progress)
 
 func can_attack(tower: BattleTower) -> bool:
 	# 检测圆心是实际 25×25 判定框中心，1 格 = 30 单位。
@@ -36,7 +38,7 @@ func select_target() -> void:
 	if not tower_source.is_valid():
 		return
 	var best := INF
-	var forward := track.direction_at(route_id, progress)
+	var forward := track.direction_at(route_id, progress, route_variant)
 	for tower: BattleTower in tower_source.call():
 		if not can_attack(tower):
 			continue
@@ -70,12 +72,12 @@ func move_along_route(distance: float) -> void:
 	blocked = false
 	var remaining := distance
 	while remaining > 0.00001 and not dead:
-		var corner := track.next_corner_progress(route_id, progress)
+		var corner := track.next_corner_progress(route_id, progress, route_variant)
 		var step := minf(remaining, corner - progress)
 		if step <= 0.00001:
 			arrive()
 			return
-		var direction := track.direction_at(route_id, progress)
+		var direction := track.direction_at(route_id, progress, route_variant)
 		var permitted := step
 		if not data.ignores_blocking and tower_source.is_valid():
 			for tower: BattleTower in tower_source.call():
@@ -92,7 +94,7 @@ func move_along_route(distance: float) -> void:
 						permitted = gap
 						blocked = true
 		progress += permitted
-		position = track.sample(route_id, progress)
+		position = track.sample(route_id, progress, route_variant)
 		remaining -= permitted
 		if remaining_distance() <= 0.0001:
 			arrive()
