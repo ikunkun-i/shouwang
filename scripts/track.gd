@@ -6,16 +6,34 @@ var routes: Array[PackedVector2Array] = []
 var slots: Array[Vector2] = []
 var occupied: Dictionary = {}
 var blocked_cells: Array[Vector2] = []
+# 每个目标航路可有多条入口分支；敌人保存分支名，运行中不改写路径。
+var route_variants: Dictionary = {}
+@export var grid_bounds := Rect2(-60, -135, 600, 270)
 
-func route_length(route_id: int) -> float:
+func has_route(route_id: int, variant: StringName = &"") -> bool:
+	return route_id >= 0 and route_id < routes.size() and (variant == &"" or route_variants.get(route_id, {}).has(variant))
+
+func route_points(route_id: int, variant: StringName = &"") -> PackedVector2Array:
+	if variant == &"":
+		return routes[route_id]
+	return route_variants[route_id][variant]
+
+func all_route_points() -> Array[PackedVector2Array]:
+	var result: Array[PackedVector2Array] = routes.duplicate()
+	for variants: Dictionary in route_variants.values():
+		for points: PackedVector2Array in variants.values():
+			result.append(points)
+	return result
+
+func route_length(route_id: int, variant: StringName = &"") -> float:
 	var total := 0.0
-	var points := routes[route_id]
+	var points := route_points(route_id, variant)
 	for index in range(1, points.size()):
 		total += points[index - 1].distance_to(points[index])
 	return total
 
-func sample(route_id: int, progress: float) -> Vector2:
-	var points := routes[route_id]
+func sample(route_id: int, progress: float, variant: StringName = &"") -> Vector2:
+	var points := route_points(route_id, variant)
 	var remaining := maxf(progress, 0.0)
 	for index in range(1, points.size()):
 		var segment_length := points[index - 1].distance_to(points[index])
@@ -24,8 +42,8 @@ func sample(route_id: int, progress: float) -> Vector2:
 		remaining -= segment_length
 	return points[-1]
 
-func direction_at(route_id: int, progress: float) -> Vector2:
-	var points := routes[route_id]
+func direction_at(route_id: int, progress: float, variant: StringName = &"") -> Vector2:
+	var points := route_points(route_id, variant)
 	var remaining := maxf(progress, 0.0)
 	for index in range(1, points.size()):
 		var length := points[index - 1].distance_to(points[index])
@@ -34,9 +52,9 @@ func direction_at(route_id: int, progress: float) -> Vector2:
 		remaining -= length
 	return (points[-1] - points[-2]).normalized()
 
-func next_corner_progress(route_id: int, progress: float) -> float:
+func next_corner_progress(route_id: int, progress: float, variant: StringName = &"") -> float:
 	var distance := 0.0
-	var points := routes[route_id]
+	var points := route_points(route_id, variant)
 	for index in range(1, points.size()):
 		distance += points[index - 1].distance_to(points[index])
 		if distance > progress + 0.0001:
@@ -76,7 +94,7 @@ func choose_facing(point: Vector2) -> Vector2:
 
 func reverse_overlap(point: Vector2, facing: Vector2) -> float:
 	var best := 0.0
-	for route in routes:
+	for route in all_route_points():
 		var accumulated := 0.0
 		for index in range(1, route.size()):
 			var start := route[index - 1]
@@ -98,11 +116,12 @@ func reverse_overlap(point: Vector2, facing: Vector2) -> float:
 
 func _draw() -> void:
 	# 白模：格子为 30 世界单位；显示放大不改变战斗距离。
-	for x in range(-2, 19):
-		draw_line(Vector2(x * CELL, -135), Vector2(x * CELL, 135), Color(1,1,1,0.045))
-	for y in range(-4, 5):
-		draw_line(Vector2(-60, y * CELL), Vector2(540, y * CELL), Color(1,1,1,0.045))
-	for route in routes:
+	for x in range(int(ceil(grid_bounds.position.x / CELL)), int(floor(grid_bounds.end.x / CELL)) + 1):
+		draw_line(Vector2(x * CELL, grid_bounds.position.y), Vector2(x * CELL, grid_bounds.end.y), Color(1,1,1,0.045))
+	for y in range(int(ceil(grid_bounds.position.y / CELL)), int(floor(grid_bounds.end.y / CELL)) + 1):
+		draw_line(Vector2(grid_bounds.position.x, y * CELL), Vector2(grid_bounds.end.x, y * CELL), Color(1,1,1,0.045))
+	var drawn_spawns: Array[Vector2] = []
+	for route in all_route_points():
 		draw_polyline(route, Color("42484c"), CELL)
 		draw_polyline(route, Color("a8afb4"), 1.0)
 		for index in range(1, route.size()):
@@ -111,6 +130,11 @@ func _draw() -> void:
 			var side := Vector2(-direction.y, direction.x)
 			draw_polyline(PackedVector2Array([middle-direction*5+side*4, middle, middle-direction*5-side*4]), Color("d6dadd"), 1.0)
 		var spawn := route[0]
+		# 多条分支共用同一旗帜，地图仍只显示真实的两个出怪口。
+		if not drawn_spawns.has(spawn):
+			drawn_spawns.append(spawn)
+	# 统一最后画旗帜，避免共用入口的后续道路覆盖旗面。
+	for spawn in drawn_spawns:
 		draw_line(spawn + Vector2(0,-18), spawn + Vector2(0,18), Color.WHITE, 1.5)
 		draw_colored_polygon(PackedVector2Array([spawn+Vector2(0,-18), spawn+Vector2(12,-13), spawn+Vector2(0,-8)]), Color.WHITE)
 	for index in range(slots.size()):
