@@ -287,7 +287,12 @@ func _switch_bgm_for(screen: Screen) -> void:
 	# 中间那一下切换正好落在玩家最紧张的时候。
 	if (screen == Screen.BATTLE or screen == Screen.BRIEF) and _is_final_station():
 		track = FINAL_STATION_BGM
-	_audio_feedback.play_bgm(track)
+	# 目标曲没有素材时把上一首停掉。
+	# play_bgm 找不到 stream 只返回 false、什么都不做，于是「从战斗回主菜单、
+	# 但主菜单曲还没交」会出现战斗曲继续在主菜单上放着——玩家听到的是错的曲子，
+	# 比安静更糟。宁可不响，也不要放错。
+	if not _audio_feedback.play_bgm(track):
+		_audio_feedback.stop_bgm()
 
 
 ## 当前是不是最后一关。用 >= 而不是 ==：关号万一被推到范围外（改配置、重开出错），
