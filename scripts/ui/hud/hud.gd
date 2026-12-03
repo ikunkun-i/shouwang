@@ -8,7 +8,12 @@ extends CanvasLayer
 ## 为什么不在 _process 里每帧轮询 GameState：轮询会让「谁改了值」这件事
 ## 变得不可追，信号才是唯一可靠的刷新时机；轮询只在信号漏发时掩盖 bug。
 
-## 波次索引文件。总数显示从这里取，因为 SignalBus.wave_started 只带当前序号。
+## 波次索引文件。只在「没人告诉 HUD 本关几波」时兜底。
+##
+## 为什么不以它为准：这个文件是**单关**的索引（`level: 1`），
+## 而 P1 每关用的是自己的波次资源（`test_wave_0X.tres` / `level2_wave_0X.tres`）。
+## 第二关有 4 波、这份索引写的是 3，只对着它显示就会出现「第 4 波 / 共 3 波」。
+## 所以真正的波次总数由战斗装配器在开波前调 set_total_waves() 告诉 HUD。
 const WAVE_INDEX_PATH := "res://data/waves/index.json"
 
 ## SignalBus.wave_started 的序号是否从 0 开始。P1 若改成从 1 开始，只改这一处。
@@ -17,6 +22,8 @@ const WAVE_IS_ZERO_BASED := true
 var _total_waves: int = 0
 var _current_wave: int = 0
 var _has_battle_started: bool = false
+## 总数是否已由外部（战斗装配器）告知。告知过就不再读 JSON 覆盖。
+var _total_from_source: bool = false
 
 @onready var _fee_label: Label = %FeeLabel
 @onready var _tokens_label: Label = %TokensLabel
@@ -42,6 +49,26 @@ func _ready() -> void:
 	SignalBus.station_started.connect(_on_station_started)
 
 	_refresh_all()
+
+
+## 由战斗装配器在开波前调用，告诉 HUD 本关真正有几波。
+##
+## 为什么这个值必须由场景给、不能自己读：P1 的波次表在
+## `scripts/data/test_wave_0X.tres`（第二关是 `level2_wave_0X.tres`），
+## 它是编辑器里的 Resource，HUD 没有任何可靠路径知道「本关加载了哪几个」。
+## 而 `data/waves/index.json` 是单关索引（`level: 1`），拿它当通用答案，
+## 第二关就会显示「第 4 波 / 共 3 波」。
+##
+## 同一个方法也用于「重新开局」：再次调用会把当前波次清回未开战状态。
+func set_total_waves(total: int) -> void:
+	if total <= 0:
+		push_warning("HUD.set_total_waves: 收到 %d，忽略（总数必须大于 0）" % total)
+		return
+	_total_waves = total
+	_total_from_source = true
+	_has_battle_started = false
+	_current_wave = 0
+	_refresh_wave()
 
 
 # ---------------------------------------------------------------- 刷新逻辑
@@ -76,11 +103,18 @@ func _refresh_wave() -> void:
 		_wave_label.text = "未开战"
 		return
 	if _total_waves > 0:
+		# 当前波次超过总数是数据源接错了（例如 P1 的表有 4 波、有人告诉 HUD 3 波）。
+		# 照样显示真数，但留一条警告——盖掉它只会让问题更难查。
+		if _current_wave > _total_waves:
+			push_warning(
+				"HUD: 当前波次 %d 超过总数 %d，波次总数来源可能不对"
+				% [_current_wave, _total_waves]
+			)
 		_wave_label.text = "第 %d 波 / 共 %d 波" % [_current_wave, _total_waves]
 	else:
-		# 读不到 index.json 时不要把总数编成 1，宁可少显示一半。
+		# 读不到真实总数时不要把总数编成 1，宁可少显示一半。
 		_wave_label.text = "第 %d 波" % _current_wave
-		push_warning("HUD: 未能从 %s 读到 total_waves，波次总数不显示" % WAVE_INDEX_PATH)
+		push_warning("HUD: 本关波次总数未知（既没有 set_total_waves，也读不到 %s）" % WAVE_INDEX_PATH)
 
 
 func _on_fee_changed(value: int) -> void:
@@ -121,6 +155,10 @@ func _on_base_points_changed(value: int, _total: int) -> void:
 
 
 func _read_total_waves() -> int:
+	# 装配器已经告诉过本关几波，就不要用单关索引去覆盖它。
+	# 这一条是第二关显示「第 4 波 / 共 3 波」的成因，别再放开。
+	if _total_from_source:
+		return _total_waves
 	if not FileAccess.file_exists(WAVE_INDEX_PATH):
 		return 0
 	var f := FileAccess.open(WAVE_INDEX_PATH, FileAccess.READ)

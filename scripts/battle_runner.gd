@@ -144,6 +144,19 @@ func _spawn_hud() -> void:
 	_hud = packed.instantiate() as CanvasLayer
 	add_child(_hud)
 
+	# 告诉 HUD 本关真正有几波。
+	#
+	# 为什么必须由这里给、不能让 HUD 自己读：P1 的波次表是
+	# `scripts/data/test_wave_0X.tres`（第二关是 `level2_wave_0X.tres`），
+	# HUD 没有可靠路径知道本关加载的是哪一组；它原来读的
+	# `data/waves/index.json` 是单关索引（`level: 1`，total_waves = 3），
+	# 一旦进到 4 波那关就会显示「第 4 波 / 共 3 波」。
+	# director.waves 是装配器刚刚注入的本关真表，是这里唯一的可信来源。
+	if _hud.has_method("set_total_waves"):
+		_hud.call("set_total_waves", director.waves.size())
+	else:
+		push_warning("BattleRunner: HUD 没有 set_total_waves()，波次总数会退回读 data/waves/index.json")
+
 
 func _bind_card_bar() -> void:
 	if _hud == null:
