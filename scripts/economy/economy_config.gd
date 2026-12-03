@@ -26,7 +26,7 @@ const FALLBACK_FEE_CAP := 9999
 const FALLBACK_TOKENS_CAP := 99999
 
 ## 已知的升级效果类型。加新类型时这里和 shop.gd / Fee 的读取处一起改。
-const KNOWN_UPGRADE_EFFECTS := ["tower_attack_multiplier", "passive_income_multiplier"]
+const KNOWN_UPGRADE_EFFECTS := ["tower_attack_multiplier", "tower_hp_multiplier", "tower_attack_speed_multiplier"]
 
 
 ## 把 data/economy.json 的硬上限写进 GameState。调用一次即可。
@@ -162,6 +162,7 @@ static func _check_stations(economy: Dictionary, errors: Array[String], warnings
 		return
 
 	var total := stations.size()
+	var per_base := JsonConfig.get_int(economy, "base_points_per_base", 0)
 	for i in stations.size():
 		var entry: Variant = stations[i]
 		if typeof(entry) != TYPE_DICTIONARY:
@@ -172,6 +173,12 @@ static func _check_stations(economy: Dictionary, errors: Array[String], warnings
 			errors.append("stations[%d].index 必须是 %d（数组顺序与 index 必须一致）" % [i, i])
 		if int(station.get("base_points", 0)) <= 0:
 			errors.append("stations[%d].base_points 必须为正" % i)
+		elif per_base > 0:
+			var expected_points := per_base * maxi(int(station.get("base_count", 1)), 1)
+			if int(station.get("base_points", 0)) != expected_points:
+				errors.append("stations[%d].base_points=%d 与「每基地 %d 点 × %d 个基地 = %d」不符" % [
+					i, int(station.get("base_points", 0)), per_base, int(station.get("base_count", 1)), expected_points,
+				])
 		if int(station.get("planning_kills", 0)) < 0:
 			errors.append("stations[%d].planning_kills 不能为负" % i)
 		if float(station.get("planning_duration", 0.0)) <= 0.0:
@@ -222,8 +229,8 @@ static func _check_shop(shop: Dictionary, errors: Array[String], warnings: Array
 		errors.append("shop.price_inflation.max_multiplier 不能小于 1（会变成全场打折）")
 
 	var upgrades := JsonConfig.get_array(shop, "upgrades")
-	if upgrades.size() != 2:
-		warnings.append("shop.upgrades 现有 %d 项，策划案写的是两档升级服务" % upgrades.size())
+	if upgrades.size() > 1:
+		warnings.append("shop.upgrades 现有 %d 项；主策划 2026-12-03 口径是「一项塔体强化、两档」，多出来的项请确认" % upgrades.size())
 	var seen_ids: Array[String] = []
 	for entry in upgrades:
 		if typeof(entry) != TYPE_DICTIONARY:
@@ -238,9 +245,10 @@ static func _check_shop(shop: Dictionary, errors: Array[String], warnings: Array
 		seen_ids.append(upgrade_id)
 
 		var tiers: Array = upgrade.get("tiers", [])
-		if tiers.size() < 2:
-			warnings.append("升级 %s 只有 %d 档，策划案要求两档" % [upgrade_id, tiers.size()])
+		if tiers.size() != 2:
+			warnings.append("升级 %s 有 %d 档，主策划要求正好两档" % [upgrade_id, tiers.size()])
 		var last_price := -1
+		var previous_gain := 0.0
 		for j in tiers.size():
 			if typeof(tiers[j]) != TYPE_DICTIONARY:
 				errors.append("升级 %s 的第 %d 档不是对象" % [upgrade_id, j + 1])
@@ -253,15 +261,28 @@ static func _check_shop(shop: Dictionary, errors: Array[String], warnings: Array
 				errors.append("升级 %s 第 %d 档价格必须为正" % [upgrade_id, j + 1])
 			elif last_price >= 0 and price <= last_price:
 				errors.append("升级 %s 第 %d 档没比上一档贵（%d ≤ %d），不符合「第二档更贵」" % [upgrade_id, j + 1, price, last_price])
-			last_price = price
 
-			var effect: Dictionary = tier.get("effect", {})
-			var effect_type := String(effect.get("type", ""))
-			if not KNOWN_UPGRADE_EFFECTS.has(effect_type):
-				errors.append("升级 %s 第 %d 档的效果类型未知：%s" % [upgrade_id, j + 1, effect_type])
-			var value := float(effect.get("value", 0.0))
-			if value <= 1.0 or value > 3.0:
-				warnings.append("升级 %s 第 %d 档倍率 %.2f 不在 (1,3] 内，确认是否手滑" % [upgrade_id, j + 1, value])
+			var effects: Dictionary = tier.get("effects", {})
+			if effects.is_empty():
+				errors.append("升级 %s 第 %d 档缺少 effects（塔攻击/生命/攻速倍率）" % [upgrade_id, j + 1])
+			for effect_type in effects.keys():
+				if not KNOWN_UPGRADE_EFFECTS.has(String(effect_type)):
+					errors.append("升级 %s 第 %d 档的效果类型未知：%s" % [upgrade_id, j + 1, effect_type])
+					continue
+				var value := float(effects[effect_type])
+				if value <= 1.0 or value > 3.0:
+					warnings.append("升级 %s 第 %d 档 %s 倍率 %.2f 不在 (1,3] 内，确认是否手滑" % [upgrade_id, j + 1, effect_type, value])
+				if j == 0:
+					previous_gain = maxf(previous_gain, value - 1.0)
+			if j == 1 and last_price > 0 and previous_gain > 0.0:
+				var gain := 0.0
+				for effect_type in effects.keys():
+					gain = maxf(gain, float(effects[effect_type]) - 1.0 - previous_gain)
+				var tier1_gain_per_token := previous_gain / float(maxi(last_price, 1))
+				var tier2_gain_per_token := gain / float(maxi(price - last_price, 1))
+				if tier2_gain_per_token < tier1_gain_per_token:
+					warnings.append("升级 %s 第二档每代币收益低于第一档（%.2f vs %.2f），与「第二档更划算」不符" % [upgrade_id, tier2_gain_per_token, tier1_gain_per_token])
+			last_price = price
 
 	if not shop.has("features"):
 		warnings.append("shop.features 缺失，D6 降级开关不可用")
@@ -414,4 +435,6 @@ static func _tower_ids(towers: Dictionary) -> Array[String]:
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	return ids
+
+
 

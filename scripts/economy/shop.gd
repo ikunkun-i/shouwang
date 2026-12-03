@@ -7,6 +7,8 @@ extends Node
 ## 铁律：这里只碰 GameState.tokens，一行都不碰 GameState.fee。
 
 const SHOP_PATH := "res://data/shop/shop.json"
+## 两档升级服务的 id（2026-12-03 起只有这一项：塔体强化）。
+const UPGRADE_ID := &"tower"
 
 var _config: Dictionary = {}
 ## 当前陈列：[{kind, card_id, price, sold, name, desc}]
@@ -214,32 +216,38 @@ func get_challenge_info() -> Dictionary:
 	return JsonConfig.get_dict(_config, "challenge")
 
 
-## 火力强化（两档全局升级）对**全部塔**攻击力的倍率。未购买返回 1.0。
-## P1 算塔的实际攻击力时乘这个值：actual_attack = base_attack × Shop.get_attack_multiplier()。
-## 注意这是全局增益，不是逐塔升级。
-func get_attack_multiplier() -> float:
-	return _upgrade_effect_value(&"damage", "tower_attack_multiplier")
-
-
-## 产能强化对基地产费的倍率。Fee 内部已经在用同一份数据，这里给界面显示用。
-func get_income_multiplier() -> float:
-	return _upgrade_effect_value(&"income", "passive_income_multiplier")
-
-
-func _upgrade_effect_value(upgrade_id: StringName, effect_type: String) -> float:
-	var tier := GameState.get_upgrade_tier(upgrade_id)
+## 两档塔体强化对**全部塔**的倍率。未购买返回全 1.0。
+## P1 算塔属性时用这个字典：
+##   var m := Shop.get_tower_upgrade_multipliers()
+##   attack = base_attack * m.attack
+##   max_hp = base_hp * m.hp
+##   interval = base_interval / m.attack_speed   # 攻速倍率乘在频率上
+## 注意这是全局增益，不是逐塔升级。第二档覆盖第一档（1.3，不叠乘）。
+func get_tower_upgrade_multipliers() -> Dictionary:
+	var result := {"attack": 1.0, "hp": 1.0, "attack_speed": 1.0}
+	var tier := GameState.get_upgrade_tier(UPGRADE_ID)
 	if tier <= 0:
-		return 1.0
-	var upgrade := _find_upgrade(upgrade_id)
-	if upgrade.is_empty():
-		return 1.0
-	var tier_data := _find_tier(upgrade, tier)
+		return result
+	var tier_data := _find_tier(_find_upgrade(UPGRADE_ID), tier)
 	if tier_data.is_empty():
-		return 1.0
-	var effect: Dictionary = tier_data.get("effect", {})
-	if String(effect.get("type", "")) != effect_type:
-		return 1.0
-	return float(effect.get("value", 1.0))
+		return result
+	var effects: Dictionary = tier_data.get("effects", {})
+	result["attack"] = float(effects.get("tower_attack_multiplier", 1.0))
+	result["hp"] = float(effects.get("tower_hp_multiplier", 1.0))
+	result["attack_speed"] = float(effects.get("tower_attack_speed_multiplier", 1.0))
+	return result
+
+
+## 旧接口保留：只要攻击倍率的地方（战斗飘字、面板）继续用。
+func get_attack_multiplier() -> float:
+	return float(get_tower_upgrade_multipliers()["attack"])
+
+
+## 产能强化已在 2026-12-03 按策划口径删除（升级改为塔体强化）。
+## 保留这个方法是为了不改 Fee 的调用点，恒定返回 1.0。
+func get_income_multiplier() -> float:
+	return 1.0
+
 
 
 # ============================================================

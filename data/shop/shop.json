@@ -1,9 +1,9 @@
 {
-  "_schema": "shop/v2",
-  "_source": "docs/plan-v2.0-master.docx「两种资源与商店」+ docs/p2-scope.md 6.5 + docs/economy-model.md",
-  "_status": "陈列规则、技能牌售价、两档升级、第二大关涨价为策划案给定；具体价格与曲线为 P2 定稿（2026-12-02），推导见 docs/economy-model.md 第 6 节",
+  "_schema": "shop/v3",
+  "_source": "docs/plan-v2.0-master.docx「两种资源与商店」+ 主策划 2026-12-03 手稿 + docs/economy-model.md",
+  "_status": "2026-12-03 按策划口径改版：代币变成每基地 3 点、1 点=1 代币（每关 3–6），商店价格同步缩到 1–10；不涨价；两档升级改为塔的攻击力/生命值/攻速，第二档更贵但每代币收益更高",
   "_owner": "P2（星辰）",
-  "_change_note": "v2 相对 v1：新增 features 降级开关；重置次数加上限 3 次；涨价上限 2.0→1.75；重置价格步长 10→10（不变）；补充每项数值的来源说明",
+  "_change_note": "v3 相对 v2：价格整体缩到约 1/10；移除产能强化；升级改为单项两档塔体强化；涨价关闭（step=0）；重置 1 起、+1、≤3 次",
 
   "features": {
     "challenge_enabled": true,
@@ -26,86 +26,59 @@
   },
 
   "reroll": {
-    "base_cost": 20,
-    "cost_step": 10,
+    "base_cost": 1,
+    "cost_step": 1,
     "max_rerolls": 3,
     "reset_per_station": true,
-    "_status": "P2 定稿：策划案只写「付费重置商店」。单关 3 次共 20+30+40=90，约等于一关代币产出，刷到目标牌就要放弃一次别的购买",
+    "_status": "2026-12-03 按新代币量级下调：单关 3 次共 1+2+3=6，约等于两关收入，刷牌要放弃一次购买",
     "_max_rerolls_note": "3 次；设 0 表示不限次数"
   },
 
   "sell_refund_ratio": 0.5,
-  "_sell_refund_note": "P2 定稿：返还基础售价的 50%。注意返还按基础价、购买按涨价后价格，越到后面卖得越亏，天然堵住倒卖套利",
+  "_sell_refund_note": "主策划确认：出售按基础售价的 50% 回收。技能牌 2 代币买入、卖 1，回升比例仍是 50%，且不随任何价格变化，堵死倒卖",
 
   "price_inflation": {
     "start_station": 1,
-    "step_per_station": 0.15,
-    "max_multiplier": 1.75,
-    "_source": "策划案明确：进入第二大关后商店价格略有上涨",
-    "_note": "第 2 关 ×1.15、第 3 关 ×1.30、第 4 关 ×1.45、第 5 关 ×1.60，封顶 1.75。代币产出第 5 关是第 1 关的 1.4 倍，涨价 1.6 倍 → 后期购买力缓慢收紧，防止代币越滚越多"
+    "step_per_station": 0.0,
+    "max_multiplier": 1.0,
+    "_status": "主策划 2026-12-03 手稿：不涨价（理由是基地提供的代币固定）。保留字段与代码路径，step=0 即全场 1.0",
+    "_note": "若以后恢复涨价，只改 step_per_station 与 max_multiplier，不改代码"
   },
 
   "upgrades": [
     {
-      "id": "damage",
-      "name": "火力强化",
+      "id": "tower",
+      "name": "塔体强化",
       "tiers": [
         {
           "tier": 1,
-          "price": 60,
-          "effect": {
-            "type": "tower_attack_multiplier",
-            "value": 1.15
+          "price": 3,
+          "effects": {
+            "tower_attack_multiplier": 1.1,
+            "tower_hp_multiplier": 1.1,
+            "tower_attack_speed_multiplier": 1.1
           },
-          "desc": "全部塔攻击力 +15%"
+          "desc": "全部塔攻击力 / 生命值 / 攻速 +10%"
         },
         {
           "tier": 2,
-          "price": 130,
-          "effect": {
-            "type": "tower_attack_multiplier",
-            "value": 1.3
+          "price": 7,
+          "effects": {
+            "tower_attack_multiplier": 1.3,
+            "tower_hp_multiplier": 1.3,
+            "tower_attack_speed_multiplier": 1.3
           },
-          "desc": "全部塔攻击力 +30%（累计，非叠加）"
+          "desc": "全部塔攻击力 / 生命值 / 攻速 +30%（累计，非叠加）"
         }
       ],
-      "_status": "P2 定稿：60 约等于第一关全部代币收入，第二档 130 要攒一到两关；第二档相对第一档只多 15%，边际收益递减"
-    },
-    {
-      "id": "income",
-      "name": "产能强化",
-      "tiers": [
-        {
-          "tier": 1,
-          "price": 50,
-          "effect": {
-            "type": "passive_income_multiplier",
-            "value": 1.2
-          },
-          "desc": "基地产费速度 +20%"
-        },
-        {
-          "tier": 2,
-          "price": 110,
-          "effect": {
-            "type": "passive_income_multiplier",
-            "value": 1.5
-          },
-          "desc": "基地产费速度 +50%（累计，非叠加）"
-        }
-      ],
-      "_status": "P2 定稿：升级不吃涨价系数（价格固定）。产能只放大单跳，总上限仍受 20 次约束（每关 300 → 460），不会无限增长"
+      "_value_note": "每代币收益：一档 +10%/3 = 3.33%；二档增量 +20%/4 = 5%。二档更贵、也更划算，符合主策划 2026-12-03 口径",
+      "_apply_note": "P1 算塔属性时用 Shop.get_tower_upgrade_multipliers()；对已经建好的塔，P1 需要同步刷新当前生命值上限"
     }
   ],
-  "_upgrades_status": "两档是全局增益，作用于全部塔与全部产费，不做逐塔升级；升级价格不乘 price_inflation",
+  "_upgrades_status": "主策划 2026-12-03：两档升级 = 塔的攻击力、生命值、速度；第二档大幅提升、更贵，但更划算。原「产能强化」删除（代币固定后没有意义）",
 
   "challenge": {
     "view_only": true,
-    "note": "策划案只写「查看挑战」，未给玩法；先只保留入口与占位文案"
+    "note": "主策划 2026-12-03：挑战不花费代币；具体玩法仍未定，先只保留入口与占位文案"
   }
 }
-
-
-
-
-

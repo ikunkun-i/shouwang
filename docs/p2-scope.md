@@ -17,12 +17,12 @@
 | 编号 | 策划案要点 | 落地位置 | 状态 |
 | --- | --- | --- | --- |
 | E1 | 双资源：战斗内「费用」、关间「代币」，两套不能混用 | `GameState.fee` / `GameState.tokens`、`scripts/economy/fee_system.gd` | 定稿 |
-| E2 | 费用来源三条：每小关初始费用、战斗中基地定时产费、每击杀一名敌人 +50 | `fee_system.gd`、`data/economy.json` | 定稿（数值占位） |
+| E2 | 费用来源三条：每小关初始费用、战斗中基地定时产费、每击杀一名敌人按强度 +50/+45/+65 | `fee_system.gd`、`data/economy.json` | 定稿（数值占位） |
 | E3 | 拆塔可回收费用，返还比例待定 | `fee_system.gd`、`data/economy.json > fee.sell_refund_ratio` | 比例待定 |
 | E4 | 建造费用：A 100 / B 75 / C 150 | 读 `data/towers/towers.json`，不写死在代码里 | 定稿 |
 | E5 | 胜利后按基地剩余点数结算代币 | `scripts/economy/settlement.gd`、`data/economy.json > settlement` | 公式占位 |
 | E6 | 商店陈列 3 张塔牌 + 2 张技能牌 | `scripts/economy/shop.gd`、`data/shop/shop.json` | 定稿 |
-| E7 | 商店服务：两档升级（第二档更贵）、查看挑战、付费重置、出售卡牌 | 同上 | 定稿（价格占位） |
+| E7 | 商店服务：两档塔体强化（第二档更贵且更划算）、查看挑战、付费重置、出售卡牌 | 同上 | 定稿（价格占位） |
 | E8 | 进入第二大关后商店价格略有上涨 | `data/shop/shop.json > price_inflation` | 曲线占位 |
 | E9 | 技能牌售价一律暂定 50 代币 | `data/cards/cards.json` | 暂定 |
 | E10 | 塔牌效果是「解锁塔型」，不是一次性放置 | `scripts/cards/card_db.gd`、`GameState.unlocked_towers` | 定稿 |
@@ -137,8 +137,11 @@ var refund := Fee.refund_tower(&"A")
 SignalBus.tower_sold.emit(tower_id, refund)
 
 # ── P1：全局升级加成 ────────────────────────────────────
-# 火力强化是全局增益，乘在塔的实际攻击力上；未购买返回 1.0（第二档 1.3）。
-var actual_attack := base_attack * Shop.get_attack_multiplier()
+# 塔体强化是全局增益，两项分别乘攻击、生命与攻速；未购买全 1.0（第二档 1.3）。
+var m := Shop.get_tower_upgrade_multipliers()
+var actual_attack := base_attack * m.attack
+var actual_max_hp := base_hp * m.hp
+var actual_interval := base_interval / m.attack_speed
 
 # ── P1：击杀 / 基地 ─────────────────────────────────────
 # 击杀发 enemy_killed(enemy_id, reward)；reward 传 0 时 P2 按 economy.json 兜底 +50。
@@ -180,7 +183,7 @@ Settlement.start_run(deck_id)          # 选完牌组；跳过选择传 &""
 Shop.open_shop(GameState.station_index) # 商店场景 _ready 调一次
 Shop.buy_tower_card(&"tower_B")
 Shop.buy_skill_card(&"skill_attack_up")
-Shop.buy_upgrade(&"damage")
+Shop.buy_upgrade(&"tower")
 Shop.reroll()
 Shop.sell_card(&"skill_repair")
 Shop.close_shop()                      # P2 收到后推进到下一关
@@ -252,11 +255,11 @@ Shop.get_panel_state()          # 商店面板一次刷新全都要：# 一个�
 | --- | --- | --- |
 | 陈列 | 3 张塔牌 + 2 张技能牌 | 槽位数定稿 |
 | 技能牌售价 | 一律 | 50 代币（暂定） |
-| 塔牌售价 | 策划案未给 | 占位：A 100 / B 75 / C 150（= 建造费用） |
-| 两档升级 | 全局增益，第二档更贵 | 占位：火力 60 / 130；产能 50 / 110（不乘涨价） |
-| 重置商店 | 付费 | 首次 20，每次 +10，每关 ≤3 次，进新关重置 |
+| 塔牌售价 | 策划案未给 | 2026-12-03 重定价：A 3 / B 2 / C 5 代币 |
+| 两档升级 | 全局增益，第二档更贵更划算 | 塔体强化（攻击/生命/攻速）：一档 3 代币 +10%，二档 7 代币 +30% |
+| 重置商店 | 付费 | 首次 1，每次 +1，每关 ≤3 次，进新关重置 |
 | 出售卡牌 | 返还 | 售价（基础价）的 50%，不随涨价上涨 |
-| 涨价 | 第二大关起 | 每关 +15%，封顶 ×1.75 |
+| 涨价 | 第二大关起 | 2026-12-03 手稿：不涨价（step=0，恒 1.0） |
 
 **塔牌槽的特殊规则**：塔牌的效果是「解锁塔型」，所以**已解锁的塔型不再上架**。后果是——
 选了「塔组」开局（A/B/C 全解锁）时，商店的 3 个塔牌槽会是空的；选「技能组」或「跳过」开局时才有 B、C 可买。
@@ -295,12 +298,12 @@ P3 画面板时把空槽画成空位即可，不要补货。
 | 拆塔手续费 | `fee/sell_refund_fee` | 0 | 已定稿 |
 | 每小关初始费用 | `fee/initial_fee` | 100 | 已定稿 |
 | 基地产费节奏与上限 | `fee/passive_income` | 15 / 4s，每关 ≤20 次 | 已定稿 |
-| 代币结算公式 | `settlement` | 60 + 剩余点数 ×2.0，单关 ≤300 | 已定稿 |
-| 各关基地点数与基地数量 | `stations` | 20/25/30/35/40，基地数 1→2 | 已定稿 |
-| 塔牌售价 | `cards.json` | 同建造费用（75/100/150） | 已定稿 |
-| 两档升级的具体增益与价格 | `shop.json > upgrades` | 见 6.5，不乘涨价 | 已定稿 |
-| 重置商店价格与次数 | `shop.json > reroll` | 20 起、每次 +10、每关 ≤3 次 | 已定稿 |
-| 第二关起涨价曲线 | `shop.json > price_inflation` | +15%/关，封顶 1.75 | 已定稿 |
+| 代币结算公式 | `settlement` | 剩余基地点数 ×1（每基地 3 点，1 点 = 1 代币） | 已定稿（2026-12-03） |
+| 各关基地点数与基地数量 | `stations` | 每基地 3 点，本关合计 3/3/6/6/6，基地数 1→2 | 已定稿（2026-12-03） |
+| 塔牌售价 | `cards.json` | A3 / B2 / C5 代币 | 已定稿（2026-12-03 重定价） |
+| 两档升级的具体增益与价格 | `shop.json > upgrades` | 塔攻击/生命/攻速 +10% / +30%，3 / 7 代币 | 已定稿（2026-12-03 手稿） |
+| 重置商店价格与次数 | `shop.json > reroll` | 1 起、每次 +1、每关 ≤3 次 | 已定稿 |
+| 第二关起涨价曲线 | `shop.json > price_inflation` | 不涨价（step=0） | 已定稿（2026-12-03 手稿） |
 | 起始牌组卡表 | `data/start_decks/index.json` | 塔组 / 技能组（保留 A）/ 混合组（A+C+修理+冰冻） | 已定稿 |
 | 每关击杀数与时长（模拟用） | `stations.planning_*` | 18/24/33/44/60，75–115 秒 | 待 P1 波次文件复核（跨域依赖，非经济数值未定） |
 | D6 降级开关 | `shop.json > features` | 挑战、重置都可关 | 已就绪 |
@@ -382,4 +385,5 @@ GameState.tokens                # 当前总代币
 2. 有没有把数值**写死在代码里**（应该在 `data/`）？
 3. 有没有**跨轨**（用代币补费用、用费用买牌）？
 4. 有没有**改已冻结的信号名或字段名**？
+
 
