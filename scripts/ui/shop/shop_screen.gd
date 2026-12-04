@@ -271,12 +271,25 @@ func _rebuild_sell_list(sellable: Array) -> void:
 func _fill_footer(state: Dictionary) -> void:
 	var cost := int(state.get("reroll_cost", 0))
 	var can_reroll := bool(state.get("can_reroll", false))
+	# 降级开关归 P2：data/shop/shop.json 的 features 段。
+	# get_panel_state() 已经把 challenge_enabled / reroll_enabled 算好一起返回，
+	# 这里只管照办——界面自己再读一遍 JSON 会和 P2 的默认值打架。
+	# 缺键时按「允许」处理，因为老版本的 get_panel_state() 没有这两个键，
+	# 那种情况下隐藏入口会让商店少一半功能，比多显示一个入口更糟。
+	var reroll_on := bool(state.get("reroll_enabled", true))
+	var challenge_on := bool(state.get("challenge_enabled", true))
+
 	# 按钮上直接写价格：玩家要先知道要花多少才决定按不按。
 	# 买不起时不禁用（同卡面的理由），点了会走 purchase_failed 给提示。
+	_reroll_button.visible = reroll_on
 	_reroll_button.text = "重置陈列 ◈%d" % cost
 	_reroll_button.disabled = _leaving
 	# 涨价曲线会让「现在买不起」变成常态，用颜色提示能省掉一次点击。
 	_reroll_button.modulate = Color(1, 1, 1, 1) if can_reroll else Color(0.72, 0.72, 0.76, 1)
+
+	_challenge_button.visible = challenge_on
+	_challenge_button.disabled = _leaving
+
 	_leave_button.disabled = _leaving
 
 
@@ -368,7 +381,12 @@ func _on_challenge_pressed() -> void:
 
 func _on_challenge_close_pressed() -> void:
 	_challenge_layer.hide()
-	_challenge_button.grab_focus()
+	# 挑战入口可能被 P2 关掉（features.challenge_enabled = false），
+	# 那时还它焦点会让焦点落在一个隐藏按钮上——退回到离开按钮。
+	if _challenge_button.visible:
+		_challenge_button.grab_focus()
+	else:
+		_leave_button.grab_focus()
 
 
 # ============================================================
