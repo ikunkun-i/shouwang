@@ -11,16 +11,25 @@ extends Node2D
 ## 本文件只做「接线」，不实现任何战斗规则：
 ##   塔怎么打、敌人怎么走、波次怎么放，全部在 P1 的脚本里；
 ##   扣费退款全部在 P2 的 Fee / BuildEconomyBridge 里；
-##   本文件只负责把它们连起来，并把战斗事实翻译成冻结的 SignalBus 信号。
+##   战斗事实 → SignalBus 的翻译在 P2 的 CombatFactsBridge 里（本文件只挂它）。
 ##
 ## 三条硬约束（违反哪条都会让别的域出现难查的 bug）：
 ##   1. 不改 GameState 的任何字段——只有 P2 能写。这里只读。
 ##   2. 不新增、不改 SignalBus 的信号签名，只 emit 已有的。
 ##   3. 不订阅自己的信号做判断，只在事实到达时翻译一次。
+##
+## 为什么事实转发用 P2 的 CombatFactsBridge 而不是本文件自己写（2026-12-04 改）：
+##   我原先在这里手写了一套 facts → SignalBus 的翻译，逻辑与 P2 后来补的
+##   scripts/economy/combat_facts_bridge.gd 完全重复。两边都挂会**把每条事实发两遍**，
+##   后果是击杀奖励翻倍、HUD 数字跳两次——这种重复不会报错，只会让经济悄悄崩掉。
+##   现在只挂 P2 那一个，本文件只补 P2 桥接管不到的东西（死亡音要按敌型分、
+##   见 _on_combat_events_changed）。
 
 const HUD_SCENE := "res://scenes/ui/hud/hud.tscn"
 const BUILD_BRIDGE := "res://scripts/economy/build_economy_bridge.gd"
-const ENEMIES_PATH := "res://data/enemies/enemies.json"
+## P2 的「战斗事实 → 信号总线」适配器。P1 的 CombatEvents 只有一个 forward_fact 槽，
+## 谁占住它就是谁转发，所以本文件不能自己也挂一条。
+const FACTS_BRIDGE := "res://scripts/economy/combat_facts_bridge.gd"
 const GUIDE_SCENE := "res://scenes/ui/guide/tutorial_overlay.tscn"
 const GUIDE_SCRIPT := "res://scripts/ui/guide/tutorial_overlay.gd"
 
@@ -38,9 +47,15 @@ const GUIDE_SCRIPT := "res://scripts/ui/guide/tutorial_overlay.gd"
 @onready var build: BuildSystem = $BuildSystem
 @onready var director: WaveDirector = $WaveDirector
 
-## 战斗事实的中转站。P1 的 CombatEvents 已经支持外挂一个 Callable（forward_fact），
-## 所以我们不需要改 P1 一行代码，只要把自己的翻译函数挂上去。
+## 战斗事实的中转站。P1 的 CombatEvents 支持外挂一个 Callable（forward_fact），
+## 这个槽由 P2 的 CombatFactsBridge 占住（见 _attach_facts_bridge），
+## 本文件只是把同一份 CombatEvents 交给 P1 与 P2，不再自己转发。
 var events := CombatEvents.new()
+
+## CombatFactsBridge 的实例同样必须一直有人引用（理由同 _economy）：
+## RefCounted 被回收后 forward_fact 的 Callable 会失效，
+## 症状是「战斗照常打，但击杀不给钱、胜负没反应」，没有任何报错。
+var _facts_bridge: RefCounted = null
 
 ## BuildEconomyBridge 的实例必须一直有人引用：RefCounted 一旦没人持有，
 ## Callable 会失效，建塔就变成「不扣费」——这种失败是静默的，非常难查。
@@ -54,14 +69,6 @@ var _guide: CanvasLayer = null
 ## 当前玩家在塔牌栏选中的塔型；空 StringName 表示没选。
 var _pending_tower: StringName = &""
 var _finished := false
-
-## 敌人类型 → 击杀奖励。从 P2 的 data/enemies/enemies.json 读，不在代码里写 50。
-var _kill_reward: Dictionary = {}
-
-## 塔的 numeric id → 塔型。P1 的拆除事实只带 tower_id 与 slot_id、不带塔型，
-## 而退款额必须按塔型向 P2 查，所以在这里记一份对照表。
-## 只会随建造增长，一关内塔数有限（塔位总数几十个），不需要清理。
-var _tower_kind: Dictionary = {}
 
 
 func _ready() -> void:
@@ -93,14 +100,13 @@ func _ready() -> void:
 	#    不接的后果不是报错，而是「建塔免费」——所以失败必须喊出来。
 	_attach_economy()
 
-	# 3. 把战斗事实翻成冻结信号
-	events.forward_fact = _on_combat_fact
+	# 3. 战斗事实 → 冻结信号。用 P2 的 CombatFactsBridge，不再自己翻译（理由见文件头）。
+	_attach_facts_bridge()
 
 	# 4. 建造判定结果 → 塔位高亮
 	build.placement_result.changed.connect(_on_placement_result)
 
 	# 5. 界面
-	_kill_reward = _read_kill_rewards()
 	_spawn_hud()
 	_bind_card_bar()
 
@@ -136,6 +142,50 @@ func _attach_economy() -> void:
 		push_error("BattleRunner: 经济适配器挂载失败，本关建塔不会扣费")
 	else:
 		print("[BattleRunner] 经济适配器已挂载：建塔扣费、拆塔退款生效")
+
+
+## 把 P2 的 CombatFactsBridge 挂到同一份 CombatEvents 上。
+##
+## 顺序很重要：必须在 P1 的脚本拿到 events 之后、开打之前挂。
+## 挂失败的症状是「战斗照常打，但击杀不给费用、过关没反应」，
+## 因为 P1 只发事实、不直接碰 SignalBus。
+func _attach_facts_bridge() -> void:
+	if not ResourceLoader.exists(FACTS_BRIDGE):
+		push_error("BattleRunner: 找不到 %s，本关的战斗事实到不了结算与界面" % FACTS_BRIDGE)
+		return
+	var script := load(FACTS_BRIDGE)
+	if script == null:
+		push_error("BattleRunner: %s 加载失败，本关的战斗事实不会转发" % FACTS_BRIDGE)
+		return
+	# attach 是 static，返回的 RefCounted 必须留着（见 _facts_bridge 的注释）。
+	_facts_bridge = script.attach(events)
+	if _facts_bridge == null:
+		push_error("BattleRunner: CombatFactsBridge 挂载失败，本关的战斗事实不会转发")
+		return
+	# P2 的桥占住 forward_fact 之后，本文件额外订阅同一个 Callable 做不到
+	# （槽只有一个），所以死亡音这种「桥不发信号」的补充只能走
+	# events 自己的 changed 信号——见 _on_combat_events_changed。
+	events.changed.connect(_on_combat_events_changed)
+	print("[BattleRunner] 战斗事实桥已挂载：击杀/建造/拆除/基地/波次/胜负都会转发")
+
+
+## 每一次事实发布后 CombatEvents 都会 emit_changed，这里拿最新一条做「桥不发信号」的补充。
+## 目前只有一件事：敌人 A/B/C 三种死亡音（SignalBus.enemy_killed 不带敌型）。
+## 刻意只读 history 的最后一条，不去重放整个历史——重放会在进场时把之前的事实再响一遍。
+func _on_combat_events_changed() -> void:
+	if events.history.is_empty():
+		return
+	var latest: Dictionary = events.history[events.history.size() - 1]
+	if StringName(String(latest.get("event", ""))) != &"enemy_killed":
+		return
+	var facts: Dictionary = latest.get("facts", {})
+	var kind := StringName(String(facts.get("kind", "")))
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return
+	var audio = flow.get_audio_feedback()
+	if audio != null and audio.has_method("play_enemy_death"):
+		audio.play_enemy_death(kind)
 
 
 # ============================================================
@@ -527,84 +577,6 @@ func _reason_text(reason: StringName) -> String:
 
 
 # ============================================================
-# 战斗事实 → 冻结信号
-# ============================================================
-
-func _on_combat_fact(event_name: StringName, facts: Dictionary) -> void:
-	match event_name:
-		&"wave_started":
-			_relay_wave_started(facts)
-		&"enemy_killed":
-			_relay_enemy_killed(facts)
-		&"tower_built":
-			_relay_tower_built(facts)
-		&"tower_sold":
-			_relay_tower_sold(facts)
-		&"base_lost":
-			_relay_base_lost(facts)
-		&"station_cleared":
-			SignalBus.station_cleared.emit(GameState.station_index)
-		&"station_failed":
-			SignalBus.station_failed.emit(GameState.station_index)
-		_:
-			# P1 未来加新事实时不报错，也不假装转发了。
-			pass
-
-
-## P1 发布的 wave 是 1 起（wave_index + 1），冻结信号约定的是 0 起。
-## HUD 那边 WAVE_IS_ZERO_BASED = true 会再 +1 显示，所以这里必须 -1，
-## 否则第一波会显示成「第 2 波」。
-func _relay_wave_started(facts: Dictionary) -> void:
-	SignalBus.wave_started.emit(maxi(int(facts.get("wave", 1)) - 1, 0))
-
-
-## P1 的 enemy_id 是节点名（"敌人3"），冻结信号要 int；
-## reward 也不在 P1 那边算（P1 注释原文「不在 P1 发放 50 费用」），由这里从 P2 的
-## data/enemies/enemies.json 的 reward_fee 取。取不到就传 0，
-## 让 Fee 用它自己的 kill_reward_default 兜底（这是 P2 已经写好的分支）。
-func _relay_enemy_killed(facts: Dictionary) -> void:
-	var raw_name := String(facts.get("enemy_id", ""))
-	var numeric := _trailing_number(raw_name)
-	var kind := StringName(String(facts.get("kind", "")))
-	var reward := int(_kill_reward.get(String(kind), 0))
-	SignalBus.enemy_killed.emit(numeric, reward)
-	# 敌人 A/B/C 三种死亡音不同（音效清单 CBT-06/07/08）。
-	# SignalBus.enemy_killed 不带类型，所以这里直接调音效层的显式接口。
-	var flow := get_node_or_null("/root/Flow")
-	if flow != null and flow.has_method("get_audio_feedback"):
-		var audio = flow.get_audio_feedback()
-		if audio != null and audio.has_method("play_enemy_death"):
-			audio.play_enemy_death(kind)
-
-
-func _relay_tower_built(facts: Dictionary) -> void:
-	var tower_id := _trailing_number(String(facts.get("tower_id", "")))
-	var kind := StringName(String(facts.get("kind", "")))
-	# 记下「编号 → 塔型」，拆除时要用它反查退款额（见 _relay_tower_sold）。
-	_tower_kind[tower_id] = kind
-	SignalBus.tower_built.emit(tower_id, kind)
-
-
-func _relay_tower_sold(facts: Dictionary) -> void:
-	var tower_id := _trailing_number(String(facts.get("tower_id", "")))
-	# P1 的 tower_sold 事实只有 tower_id 与 slot_id，**不带塔型**，
-	# 而退款额必须按塔型向 P2 查，所以用建造时记下的对照表反查。
-	# 拿 P2 的应退金额填进信号，是为了让提示里的「返还 N」是真数；
-	# 实际到账仍由 P2 的 BuildEconomyBridge.refund() 决定，两者口径一致。
-	var kind := StringName(String(_tower_kind.get(tower_id, &"")))
-	var refund := 0
-	if kind != &"":
-		refund = Fee.get_refund_amount(kind)
-	_tower_kind.erase(tower_id)
-	SignalBus.tower_sold.emit(tower_id, refund)
-
-
-func _relay_base_lost(facts: Dictionary) -> void:
-	var base_id := _trailing_number(String(facts.get("base_id", "")))
-	SignalBus.base_lost.emit(base_id)
-
-
-# ============================================================
 # 终局
 # ============================================================
 
@@ -618,7 +590,7 @@ func _on_battle_finished(_won: bool) -> void:
 		tower.set_physics_process(false)
 	for enemy in director.live_enemies():
 		enemy.set_physics_process(false)
-	# 胜负已经由 _on_combat_fact 里的 station_cleared / station_failed 转发，
+	# 胜负已经由 P2 的 CombatFactsBridge 转发（station_cleared / station_failed），
 	# 结算与跳转由 P2 的 Settlement 与 P3 的 Flow 各自订阅完成，这里不再做任何跳转。
 	if not _won:
 		_poke_feedback("基地失守", Color(0.92, 0.55, 0.50, 1.0))
@@ -627,40 +599,6 @@ func _on_battle_finished(_won: bool) -> void:
 # ============================================================
 # 杂项
 # ============================================================
-
-## 从 "敌人12" / "塔3" / "基地2" 里取出数字。取不到返回 0。
-## 0 在 P2 那边是「无 id」的约定（Fee 的击杀去重会跳过 0），语义正好对应。
-func _trailing_number(text: String) -> int:
-	var digits := ""
-	for index in range(text.length() - 1, -1, -1):
-		var ch := text.substr(index, 1)
-		if ch >= "0" and ch <= "9":
-			digits = ch + digits
-		else:
-			break
-	if digits.is_empty():
-		return 0
-	return int(digits)
-
-
-## 击杀奖励表：{敌人类型: reward_fee}。读 P2 的配置，不在代码里写死 50。
-func _read_kill_rewards() -> Dictionary:
-	var result := {}
-	if not FileAccess.file_exists(ENEMIES_PATH):
-		push_warning("BattleRunner: 找不到 %s，击杀奖励回落到 P2 的默认值" % ENEMIES_PATH)
-		return result
-	var text := FileAccess.get_file_as_string(ENEMIES_PATH)
-	var parsed: Variant = JSON.parse_string(text)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_warning("BattleRunner: %s 不是合法 JSON 对象，击杀奖励回落到默认值" % ENEMIES_PATH)
-		return result
-	for entry: Variant in (parsed as Dictionary).get("enemies", []):
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var row: Dictionary = entry
-		result[String(row.get("id", ""))] = int(row.get("reward_fee", 0))
-	return result
-
 
 func _tower_cost(tower_id: StringName) -> int:
 	if tower_id == &"":
