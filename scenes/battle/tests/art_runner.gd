@@ -8,7 +8,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,1280,98),Color(0.025,0.04,0.05,0.86))
 	draw_line(Vector2(40,97),Vector2(1240,97),Color(0.5,0.75,0.8,0.4))
 	draw_string(font,Vector2(40,44),"守望  /  撤离点 01",HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color("e3ecee"))
-	draw_string(font,Vector2(42,76),"月面前哨 · 地图美术预览",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("91aab4"))
+	draw_string(font,Vector2(42,76),"第一关 · 带美术资源版 · 月面前哨",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("91aab4"))
 	draw_string(font,Vector2(790,43),status,HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("e3ecee"))
 	draw_string(font,Vector2(790,74),"%s  /  %.0f×  /  放置测试：%s" % [mode,Engine.time_scale,"开" if placement_mode else "关"],HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("91aab4"))
 	draw_rect(Rect2(0,622,1280,98),Color(0.025,0.04,0.05,0.88))

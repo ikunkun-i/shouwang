@@ -1,4 +1,7 @@
-第一关地图美术预览（独立实验分支，不合入 main）
+第一关：带美术资源版（与原白模版并存）
+
+原版入口：res://scenes/battle/battle.tscn，原文件保留不替换。
+美术版入口：res://scenes/battle/battle_level_1_art.tscn。
 
 入口：res://scenes/battle/battle_level_1_art.tscn，在 Godot 4.7.2 中按 F6。
 空格开始；T 切换4倍速；R恢复预放；F切换无防御；G切换点击放置测试。
