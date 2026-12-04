@@ -1,6 +1,30 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scenes/boot/main_menu.gd" id="1_menu"]
+
+; 占位用的柔光与横光带：美术的正式背景图还没进仓库（assets/ui/ 是空的），
+; 先用手绘渐变把草图那种「中间一团光、标题压在一道光上」的氛围搭出来。
+; 正式背景图一到，把这两个节点删掉、给 Art 挂上贴图即可，布局不用动。
+[sub_resource type="Gradient" id="Gradient_bloom"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(1, 0.98, 0.94, 1, 1, 0.97, 0.92, 0.42, 1, 0.97, 0.92, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bloom"]
+gradient = SubResource("Gradient_bloom")
+width = 512
+height = 512
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Gradient" id="Gradient_streak"]
+offsets = PackedFloat32Array(0, 0.42, 0.58, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.85, 1, 1, 1, 0.85, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_streak"]
+gradient = SubResource("Gradient_streak")
+width = 256
+height = 4
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -18,32 +42,166 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.058, 0.070, 0.086, 1)
+color = Color(0.043, 0.047, 0.058, 1)
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Art" type="TextureRect" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
 
-[node name="Menu" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(280, 0)
-layout_mode = 2
-theme_override_constants/separation = 18
+[node name="Bloom" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -620.0
+offset_top = -400.0
+offset_right = 620.0
+offset_bottom = 400.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+modulate = Color(1, 1, 1, 0.26)
+texture = SubResource("GradientTexture2D_bloom")
+expand_mode = 1
+stretch_mode = 0
 
-[node name="Title" type="Label" parent="Center/Menu"]
-layout_mode = 2
-text = "守 望"
+[node name="Streak" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 258.0
+offset_bottom = 262.0
+grow_horizontal = 2
+mouse_filter = 2
+modulate = Color(1, 1, 1, 0.55)
+texture = SubResource("GradientTexture2D_streak")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -440.0
+offset_top = 140.0
+offset_right = 440.0
+offset_bottom = 300.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.98, 0.98, 0.99, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_constants/shadow_outline_size = 8
+theme_override_font_sizes/font_size = 96
+text = "守　　望"
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="StartButton" type="Button" parent="Center/Menu"]
+[node name="BottomBar" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -120.0
+grow_horizontal = 2
+grow_vertical = 0
+color = Color(0.075, 0.078, 0.09, 1)
+
+[node name="LeftGroup" type="HBoxContainer" parent="BottomBar"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 72.0
+offset_top = -96.0
+offset_right = 520.0
+offset_bottom = -24.0
+grow_vertical = 0
+theme_override_constants/separation = 76
+alignment = 0
+
+[node name="TutorialButton" type="Button" parent="BottomBar/LeftGroup"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.86, 0.88, 0.92, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 26
+text = "教程"
+flat = true
+
+[node name="SettingsButton" type="Button" parent="BottomBar/LeftGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.86, 0.88, 0.92, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 26
+text = "设置"
+flat = true
+disabled = true
+tooltip_text = "设置界面尚未实现"
+
+[node name="StartBox" type="CenterContainer" parent="BottomBar"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -100.0
+offset_right = 220.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="StartButton" type="Button" parent="BottomBar/StartBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 32
 text = "开始游戏"
+flat = true
 
-[node name="QuitButton" type="Button" parent="Center/Menu"]
+[node name="QuitBox" type="CenterContainer" parent="BottomBar"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -96.0
+offset_right = -72.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="QuitButton" type="Button" parent="BottomBar/QuitBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.88, 0.92, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 26
 text = "退出"
+flat = true

@@ -1,0 +1,49 @@
+{
+  "_schema": "start_decks/v2",
+  "_source": "docs/plan-v2.0-master.docx 第 1 章表 1 + 主策划 2026-12-03 手稿：三套牌组，每套三张，三选一",
+  "_status": "2026-12-03 按手稿改版：三套牌组各 3 张；所有牌组默认解锁 A 塔（否则技能组无塔可建）",
+  "_owner": "P2（星辰）",
+  "_note": "牌组只决定开局持有哪几张牌；塔牌的持有等价于该塔型解锁（见 cards.json 的 tower_type）。塔组 3 张塔牌；技能组 3 张技能牌；混合组 3 张、塔与技能数量不定",
+  "skip_option": {
+    "enabled": true,
+    "unlocked_towers": [
+      "A"
+    ],
+    "cards": [],
+    "_note": "手稿未提跳过，暂时保留：跳过时只给基础塔 A，不带牌"
+  },
+  "decks": [
+    {
+      "id": "tower_focus",
+      "name": "塔组",
+      "desc": "三张塔牌全部解锁（A/B/C），不带技能牌",
+      "cards": [
+        "tower_A",
+        "tower_B",
+        "tower_C"
+      ]
+    },
+    {
+      "id": "skill_focus",
+      "name": "技能组",
+      "desc": "默认基础塔 A，另带三张技能牌",
+      "cards": [
+        "skill_attack_up",
+        "skill_range_up",
+        "skill_repair"
+      ],
+      "_status": "P2 定稿：技能组不带塔牌，因此所有牌组统一默认解锁 A；三张技能选输出/范围/修理各一"
+    },
+    {
+      "id": "mixed",
+      "name": "混合组",
+      "desc": "两张塔牌加一张技能牌，兼顾建塔与支援",
+      "cards": [
+        "tower_A",
+        "tower_C",
+        "skill_repair"
+      ],
+      "_status": "P2 定稿：2 塔 + 1 技能，符合手稿「塔与技能数量不定」"
+    }
+  ]
+}
