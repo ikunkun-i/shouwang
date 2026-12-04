@@ -131,7 +131,15 @@ func _on_tower_built(_tower_id: int, _tower_type: StringName) -> void:
 
 
 func _on_tower_sold(_tower_id: int, refund: int) -> void:
-	flash("已拆除，返还 %d" % refund, Color(0.75, 0.80, 0.88, 1.0))
+	# P2 的 CombatFactsBridge 转发 tower_sold 时金额固定传 0，
+	# 它在注释里说明了理由：退款实际由 BuildEconomyBridge 走 fee_gained(refund) 入账，
+	# 这条信号只用来刷新界面，怕金额被当成第二笔收入。
+	# 所以这里不能无脑写 %d —— 那样玩家会看到「返还 0」，以为拆塔不给钱。
+	# 有钱就报数，没钱就说「已返还」，两种情况口径都不骗人。
+	if refund > 0:
+		flash("已拆除，返还 %d" % refund, Color(0.75, 0.80, 0.88, 1.0))
+	else:
+		flash("已拆除，费用已返还", Color(0.75, 0.80, 0.88, 1.0))
 
 
 func _on_fee_insufficient(required: int, current: int) -> void:
