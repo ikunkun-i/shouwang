@@ -518,8 +518,26 @@ func wire_buttons(root: Node) -> int:
 		button.set_meta(&"_audio_wired", true)
 		# 用带 bind 的回调而不是 lambda：lambda 捕获 button 会让按钮无法被释放。
 		button.pressed.connect(_on_any_button_pressed.bind(button))
+		# 悬停音（清单 2.5 节「鼠标悬停 → SFX-UI-02」）。
+		# 和点击音一起在这里接，理由同上：界面会越加越多，漏一个不会报错、也没人发现。
+		# 用 timer 隔一下而不是直接播：鼠标划过一排按钮时 mouse_entered 会连着触发好几次，
+		# 0.06 秒内只响第一下，听感上是「划过」而不是「一串连珠炮」。
+		button.mouse_entered.connect(_on_any_button_hovered.bind(button))
 		wired += 1
 	return wired
+
+
+## 鼠标移进按钮。灰按钮不响——它按也按不动，响一下只会让人以为能点。
+func _on_any_button_hovered(button: BaseButton) -> void:
+	if button.disabled:
+		return
+	play_hover()
+
+
+## 悬停音。冷却由 play() 按 PITCH_SPREAD / COOLDOWN 表统一管，
+## 这里不另写计时器：两套节流并存时，改一处忘另一处就会露馅。
+func play_hover() -> bool:
+	return play(&"SFX-UI-02")
 
 
 func _all_buttons(root: Node) -> Array[Node]:
