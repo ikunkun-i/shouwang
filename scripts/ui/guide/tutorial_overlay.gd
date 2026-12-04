@@ -98,6 +98,13 @@ static func mark_seen() -> void:
 ##   focus: Rect2    可选，屏幕像素矩形。给了就在那块区域画一圈高亮，
 ##                   用来指「说的就是这个控件」。不给就不画。
 func start(steps: Array = []) -> void:
+	# 不在树里时 @onready 全是 null，_refresh() 会炸在空 Label 上。
+	# 调用方（BattleRunner / 主菜单）本来就该先 add_child 再 start，
+	# 但这条契约只写在注释里太脆——这里自己挡一次，代价是一次判断。
+	if not is_inside_tree():
+		push_error("TutorialOverlay: 节点不在场景树里，无法开始引导（调用方要先 add_child 再 start）")
+		return
+
 	_steps.clear()
 	if steps.is_empty():
 		for s in DEFAULT_STEPS:

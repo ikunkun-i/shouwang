@@ -118,6 +118,12 @@ func _ready() -> void:
 	# 放在最后，因为引导里的高亮框要按 HUD 与塔牌栏的真实位置画，
 	# 那两个节点必须先存在、且已经完成一次布局。
 	await get_tree().process_frame
+	# 等这一帧的期间本场景可能已经被换掉了（例如探针在同一帧里连跳两个界面）。
+	# 那时 add_child() 挂上去的引导层不在树里，@onready 一律为 null，
+	# 下一步 _refresh() 就会拿 null 的 Label 赋值而报错。
+	# 所以先确认自己还在树上、也没有排队等待释放。
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	_spawn_guide()
 
 
@@ -277,6 +283,14 @@ func _spawn_guide() -> void:
 		push_warning("BattleRunner: 引导层根节点不是 CanvasLayer，首关引导不显示")
 		return
 	add_child(_guide)
+	# add_child 之后必须真的进了场景树：不进树时 @onready 全为 null，
+	# 随后的 start() 会在 _refresh() 里炸在空 Label 上。
+	# 与其等它炸，不如在这里认一次并收拾干净。
+	if not _guide.is_inside_tree():
+		push_warning("BattleRunner: 引导层没进场景树（本场景可能正在退出），首关引导不显示")
+		_guide.queue_free()
+		_guide = null
+		return
 	if _guide.has_signal(&"finished"):
 		_guide.connect(&"finished", _on_guide_finished)
 	_guide.call("start", _build_guide_steps())
