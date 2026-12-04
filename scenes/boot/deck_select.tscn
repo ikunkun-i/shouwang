@@ -1,0 +1,157 @@
+[gd_scene load_steps=2 format=3 uid="uid://cdeckselect01"]
+
+[ext_resource type="Script" path="res://scenes/boot/deck_select.gd" id="1_sel"]
+
+[node name="DeckSelect" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_sel")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.043, 0.047, 0.058, 1)
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 44.0
+offset_right = 300.0
+offset_bottom = 92.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.93, 0.94, 0.96, 1)
+theme_override_font_sizes/font_size = 34
+text = "选择起始牌组"
+horizontal_alignment = 1
+mouse_filter = 2
+
+[node name="StepHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 96.0
+offset_right = 300.0
+offset_bottom = 120.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.56, 0.60, 0.66, 1)
+theme_override_font_sizes/font_size = 14
+text = "第 1 步 / 共 4 步"
+horizontal_alignment = 1
+mouse_filter = 2
+
+[node name="CardsArea" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_top = 0.14
+anchor_right = 1.0
+anchor_bottom = 0.72
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CardsRow" type="HBoxContainer" parent="CardsArea"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+mouse_filter = 2
+
+[node name="EmptyLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -40.0
+offset_right = 260.0
+offset_bottom = 40.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.87, 0.55, 0.52, 1)
+theme_override_font_sizes/font_size = 16
+text = "牌组数据未就绪"
+horizontal_alignment = 1
+vertical_alignment = 1
+mouse_filter = 2
+
+[node name="BottomBar" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -112.0
+grow_horizontal = 2
+grow_vertical = 0
+color = Color(0.075, 0.078, 0.09, 1)
+mouse_filter = 2
+
+[node name="DetailLabel" type="Label" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 0
+offset_left = 64.0
+offset_top = 34.0
+offset_right = 760.0
+offset_bottom = 78.0
+theme_override_colors/font_color = Color(0.80, 0.83, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "已选：塔组"
+vertical_alignment = 1
+mouse_filter = 2
+
+[node name="BackButton" type="Button" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -344.0
+offset_top = -22.0
+offset_right = -204.0
+offset_bottom = 22.0
+grow_horizontal = 0
+grow_vertical = 2
+focus_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
+theme_override_font_sizes/font_size = 18
+text = "返回"
+
+[node name="ConfirmButton" type="Button" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -184.0
+offset_top = -22.0
+offset_right = -64.0
+offset_bottom = 22.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.93, 0.94, 0.96, 1)
+theme_override_font_sizes/font_size = 18
+text = "确认开局"
