@@ -41,6 +41,8 @@ const GUIDE_SCRIPT := "res://scripts/ui/guide/tutorial_overlay.gd"
 ## 关卡内容表（P3 自己的文件）。第 N 站用哪张航路、哪组波次、基地摆在哪、战场怎么缩放，
 ## 全部写在那张表里，本文件只照着装。表在 scripts/battle_level_table.gd。
 const LEVEL_TABLE := "res://scripts/battle_level_table.gd"
+## 三关地面底图槽位映射；美术后续替换同名 PNG 即可，无需改本装配器。
+const GROUND_TEXTURES := preload("res://scenes/battle/track/art/ground_textures.gd")
 
 ## 没有关卡表、或表里那一站没写波次时的兜底波次。
 ## 保留 @export 是因为将来可能有独立场景想自己指定波次（P1 的测试场景就是这么做的），
@@ -1057,3 +1059,5 @@ func _draw() -> void:
 	# 只画底：文字全部交给 HUD（CanvasLayer），
 	# 否则 P1 那套 draw_string 会和新 HUD 叠在一起。
 	draw_rect(Rect2(Vector2.ZERO, get_viewport_rect().size), Color("131619"))
+	var ground := GROUND_TEXTURES.texture_for(GameState.station_index)
+	draw_texture_rect(ground, Rect2(Vector2.ZERO, get_viewport_rect().size), false)

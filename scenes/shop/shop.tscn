@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/shop/shop_screen.gd" id="1_screen"]
+[ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="font_glow"]
 
 [node name="ShopScreen" type="Control"]
 layout_mode = 3
@@ -48,6 +49,7 @@ size_flags_vertical = 4
 mouse_filter = 2
 text = "第 1 / 5 站"
 theme_override_font_sizes/font_size = 22
+theme_override_font/font = ExtResource("font_glow")
 
 [node name="Spacer" type="Control" parent="Page/Body/Header"]
 layout_mode = 2
@@ -62,6 +64,7 @@ mouse_filter = 2
 text = "代币 ◈ 0"
 theme_override_colors/font_color = Color(0.83, 0.9, 0.84, 1)
 theme_override_font_sizes/font_size = 22
+theme_override_font/font = ExtResource("font_glow")
 
 [node name="Sep1" type="HSeparator" parent="Page/Body"]
 layout_mode = 2
@@ -239,6 +242,7 @@ layout_mode = 2
 mouse_filter = 2
 text = "离开商店？"
 theme_override_font_sizes/font_size = 20
+theme_override_font/font = ExtResource("font_glow")
 horizontal_alignment = 1
 
 [node name="ConfirmText" type="Label" parent="ConfirmLayer/Center/Panel/Margin/Column"]
@@ -315,6 +319,7 @@ layout_mode = 2
 mouse_filter = 2
 text = "本关挑战"
 theme_override_font_sizes/font_size = 20
+theme_override_font/font = ExtResource("font_glow")
 horizontal_alignment = 1
 
 [node name="ChallengeText" type="Label" parent="ChallengeLayer/Center/Panel/Margin/Column"]

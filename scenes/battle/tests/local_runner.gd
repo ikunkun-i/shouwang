@@ -23,8 +23,8 @@ var event_lines: Array[String] = []
 func _ready() -> void:
 	# 无窗口测试不初始化操作系统字体，避免 headless 字体后端报错。
 	if DisplayServer.get_name() != "headless":
-		# 复用团队已有LFS字体，不新增素材，也不依赖本机系统字体。
-		font = load("res://assets/font/NotoSansSC-Regular.otf") as Font
+		# 复用工程内置更纱黑体（正文/小字 HUD），不依赖本机系统字体。
+		font = load("res://assets/font/SarasaGothicSC-Regular.ttf") as Font
 	events.changed.connect(refresh_diagnostics)
 	build.placement_result.changed.connect(func():
 		print("[P1 PLACEMENT] ", build.placement_result.point, " reason=", build.placement_result.reason)
