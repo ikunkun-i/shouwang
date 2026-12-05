@@ -67,7 +67,7 @@ P2 收到后放到 `data/waves/level5_wave_XX.json`，并把 `index_level5.json`
 
 - 普通漏怪：`base_lost(base_id)`，每漏一个扣 1 点（P1 的 `configure_points` 模式）。
 - Boss 撞基地：`base_destroyed(base_id, points_lost)`，`points_lost` 传该基地**剩余点数**；P2 已实现结算。
-- P3 接上 `configure_points` 后，P2 会把 `economy.json` 的 `base_lost_deduction` 从 3 改回 1。
+- P2 已在分支把 `base_lost_deduction` 改成 1；等 P3 的 feat/p3-levels（含 `configure_points`）先合 main 后再合 P2。
 
 ## 5. 经济确认（P2 自己填）
 
@@ -84,3 +84,4 @@ P2 收到后放到 `data/waves/level5_wave_XX.json`，并把 `index_level5.json`
 - Boss 撞基地后该基地消失，总点数扣剩余点数；
 - 清完波次/击败 Boss 后结算，代币 = 本关剩余点数；
 - 通关后不再进入第 5 关（`total_stations = 4`）。
+
