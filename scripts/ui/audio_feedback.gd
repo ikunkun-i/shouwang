@@ -154,7 +154,10 @@ const COOLDOWN := {
 ## 听感比静默更差；AMB-02 基地警报也留空，避免和 CBT-09 破口响成一样。
 const SFX_ALIAS := {
 	&"SFX-BUILD-01": &"SFX-UI-07",   # 进建造模式（轻选中）← 选项切换
-	&"SFX-BUILD-07": &"SFX-UI-09",   # 点已占用塔位（软拒绝）← 禁用点击
+	# 点已占用塔位要 0.1s（清单第 176 行附近写的「定位提示，不是确认音」同族）。
+	# 原来借 SFX-UI-09，而那是一条精确 2.00 秒的 mp3——把一个「第二下点击」
+	# 拖成两秒长音，比不响更干扰。改借 UI-07（实测 0.10 秒）。
+	&"SFX-BUILD-07": &"SFX-UI-07",   # 点已占用塔位（软拒绝）← 选项切换
 	&"SFX-ECO-03":   &"SFX-ECO-10",  # 拆塔退款（回收）← 卖牌/弃牌回收
 	&"SFX-CBT-03":   &"SFX-CBT-05",  # 敌撞阻挡塔（钝响）← 敌人受击
 	&"SFX-CBT-10":   &"SFX-WAVE-01", # 隐身敌出现（低频告警）← 开战哨
@@ -164,7 +167,10 @@ const SFX_ALIAS := {
 	&"SFX-SKL-09":   &"SFX-UI-07",   # 拖起技能牌 ← 选卡
 	&"SFX-SKL-10":   &"SFX-UI-02",   # 落点预览（轻提示）← 悬停
 	&"SFX-FLOW-03":  &"SFX-UI-02",   # 教程翻页（极轻）← 悬停
-	&"SFX-WAVE-03":  &"SFX-WAVE-04", # 一波清空（短动机）← 本关胜利动机
+	# 一波清空要 0.4s「短暂喘息、偏空灵」。原来借 WAVE-04（实测 2.497 秒），
+	# 两者差 6 倍：一波清空只是「喘口气」，本关胜利才是 2 秒级的长动机，
+	# 借错的后果是每清一波都像提前通关。改借 SKL-01（实测 0.40 秒，上扬、留白）。
+	&"SFX-WAVE-03":  &"SFX-SKL-01",  # 一波清空（短动机）← 技能落成的上扬尾音
 	&"SFX-WAVE-06":  &"SFX-WAVE-01", # 最后一波警报 ← 开战哨
 	&"SFX-WAVE-07":  &"SFX-FLOW-01", # 关门进下一关（过场）← 一局出征
 }
@@ -197,6 +203,13 @@ const ENEMY_DEATH_SFX := {
 
 ## ID → 已加载的变体数组（至少一个才进表）。缺文件的 ID 不在里面。
 var _streams: Dictionary = {}
+## 已经真的响过的 ID。用来回答「哪些素材放进来了、却一次都没响」——
+## 那种情况下「缺 N 条」的警告是干净的，但玩家耳朵里少了一大块，
+## 而且不会有任何报错提示你少在哪。
+var _played: Dictionary = {}
+## 按 SFX_ALIAS 借来的 ID（它们自己没有素材文件）。报表要能把这两种分开，
+## 否则会把「借来的」也算成「有素材没响」，冤枉一堆本来就该等素材的条。
+var _aliased: Dictionary = {}
 ## 已经登记但磁盘上缺文件的 ID，启动时汇总警告一次。
 var _missing: PackedStringArray = []
 ## 已加载的 BGM：ID → AudioStream。
@@ -235,6 +248,7 @@ func _load_sfx() -> void:
 		var alias: StringName = SFX_ALIAS.get(id, &"")
 		if alias != &"" and _streams.has(alias):
 			_streams[id] = _streams[alias].duplicate()
+			_aliased[id] = true
 		else:
 			_missing.append(String(id))
 
@@ -358,6 +372,7 @@ func play(id: StringName, volume_db: float = NAN, pitch_scale: float = 1.0) -> b
 	# 老调用点传两个参数照样工作。
 	Audio.play_sfx(stream, db, pitch_scale)
 	_last_played[id] = Time.get_ticks_msec()
+	_played[id] = true
 	return true
 
 
@@ -632,6 +647,28 @@ func loaded_bgm_count() -> int:
 ## 缺哪些 ID。返回副本，调用方改不动内部状态。
 func missing_ids() -> PackedStringArray:
 	return _missing.duplicate()
+
+
+## 有真实素材文件、但这一局从头到尾一次都没响过的 ID。
+##
+## 为什么单独报这一项：素材到位之后「还缺 N 条」会变干净，
+## 但**没接上触发点的音效是静默缺失**——放文件的人以为做好了，
+## 玩家听不到，控制台也没有任何提示。这份清单就是那种情况的唯一提示。
+##
+## 借来的（SFX_ALIAS 里的）不算在内：它们本来就没有自己的素材，
+## 报进「有素材没响」只会把真正的问题淹掉。
+func unused_ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	for id in _streams.keys():
+		if _played.has(id) or _aliased.has(id):
+			continue
+		out.append(String(id))
+	return out
+
+
+## 借了谁的声音。给「音效落盘对照表」的排查用，一眼看出哪几条不是自己的素材。
+func alias_map() -> Dictionary:
+	return _aliased.duplicate()
 
 
 ## 某个 ID 是否可用（探针与设置界面用）。

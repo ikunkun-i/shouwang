@@ -97,6 +97,21 @@ var _enemy_flash_seen: Dictionary = {}
 ## 拆塔已经有 tower_sold → SFX-BUILD-06，采样这边不能再补一条 SFX-CBT-04。
 var _sold_pending: int = 0
 
+## 每个敌人上一次采样时「有没有被塔挡住」，键是实例 id。
+## 只用来抓「没被挡 → 被挡」这一下上升沿，也就是敌人撞上阻挡塔的瞬间。
+var _enemy_blocked_seen: Dictionary = {}
+
+## 「本波已经清空、还没开始下一波」这件事是持续几秒的状态，
+## 而音效只能在那几秒里响一次，所以用一个锁存把「一直成立」变成「刚成立」。
+var _wave_clear_latch := false
+
+## 已经见过的隐身敌实例 id。隐身是出生即定的静态属性，没有上升沿，
+## 只能靠「以前没见过这个实例」来判第一次上场。
+var _stealth_seen: Dictionary = {}
+
+## 这一波的「最后一波预警」是否已经响过。换波时随 _wave_clear_latch 一起复位。
+var _last_wave_warned := false
+
 
 func _ready() -> void:
 	# 0. 先按当前关号把这一关的内容装进来：换航路、挪基地、定波次。
@@ -423,6 +438,81 @@ func _pulse_combat_sounds() -> void:
 		if not live_ids.has(key2):
 			_enemy_flash_seen.erase(key2)
 
+	# ---- 敌人：撞上阻挡塔 + 隐身敌首次出现 ----
+	# 这两件事 P1 都不发事实，只有在节点上能读到的状态量：
+	#   blocked     —— enemy.gd 每帧先置 false，真被挡住才置 true，所以「上升沿」就是撞上那一下
+	#   data.invisible —— 隐身敌的静态属性，不需要每帧判，只需要「第一次见到它」
+	var blocked_now: Dictionary = {}
+	for enemy in enemies:
+		var key3 := enemy.get_instance_id()
+		blocked_now[key3] = true
+		if enemy.blocked and not bool(_enemy_blocked_seen.get(key3, false)):
+			audio.call("play", &"SFX-CBT-03")
+		_enemy_blocked_seen[key3] = enemy.blocked
+		# 隐身敌上场提示。用块里的 key 判「第一次见到」，
+		# 因为 data.invisible 从出生到结束都不变，没有上升沿可抓。
+		if enemy.data.invisible and not _stealth_seen.has(key3):
+			_stealth_seen[key3] = true
+			audio.call("play", &"SFX-CBT-10")
+	for key3 in _enemy_blocked_seen.keys():
+		if not blocked_now.has(key3):
+			_enemy_blocked_seen.erase(key3)
+			_stealth_seen.erase(key3)
+
+	# ---- 波次：本波清空 / 最后一波前 3 秒 ----
+	_pulse_wave_sounds(audio)
+
+
+## 本波清空与最后一波预警。
+##
+## 为什么在这里算而不是等信号：P1 的 WaveDirector 只在**三波全打完**时
+## publish station_cleared，中间每一波清空什么都不发。而「本波清空」和
+## 「最后一波还有 3 秒」这两件事在 WaveDirector 的公开字段里都能读出来：
+##   cursor == pending.size() and live_enemies().is_empty()  → 本波打完了
+##   waiting 还在涨、涨到 delay_after_wave 才开下一波        → 中间这几秒就是喘息
+## 所以判断放装配器这边，P1 那边一行都不用改。
+func _pulse_wave_sounds(audio) -> void:
+	if director == null or director.waves.is_empty():
+		return
+
+	# wave_index < 0 是「一波都还没开始」。这一条不能省：
+	# 开战前 cursor 是 0、pending 是空数组，`cursor == pending.size()` 恒成立，
+	# 加上场上本来就没敌人，「本波清空」在还没开打时就已经为真 ——
+	# 结果是进战斗第一帧就播一次清空音，还把锁存置位、让第一波真清空时反而不响。
+	var cleared: bool = director.wave_index >= 0 \
+			and director.cursor == director.pending.size() \
+			and director.live_enemies().is_empty()
+	if not cleared:
+		# 下一波已经开了（或还有敌人没死），锁存复位，下次清空才会再响。
+		_wave_clear_latch = false
+		_last_wave_warned = false
+		return
+
+	# 已经是最后一波：清空就等于过关，过场音由 station_cleared 发，这里不重复。
+	if director.wave_index >= director.waves.size() - 1:
+		return
+
+	if not _wave_clear_latch:
+		_wave_clear_latch = true
+		audio.call("play", &"SFX-WAVE-03")
+
+	# 下一波就是最后一波时，在它开始前 3 秒补一声警报。
+	# 用「距离下一波还有多久」算，而不是「已经等了多久」——
+	# 后者在 delay_after_wave 恰好小于 3 秒时会变成负数，永远不会触发。
+	var is_penultimate := director.wave_index == director.waves.size() - 2
+	if not is_penultimate or _last_wave_warned:
+		return
+	var delay := float(director.waves[director.wave_index].delay_after_wave)
+	if delay < 3.0:
+		# 喘息比预警还短，等不到 3 秒就开打了；按一半处响，总比不响好。
+		if director.waiting >= delay * 0.5:
+			_last_wave_warned = true
+			audio.call("play", &"SFX-WAVE-06")
+		return
+	if delay - director.waiting <= 3.0:
+		_last_wave_warned = true
+		audio.call("play", &"SFX-WAVE-06")
+
 
 ## 音效层。和 _feedback_node 一样从 Flow 上取，拿不到返回 null 而不是报错。
 func _audio_node():
@@ -547,6 +637,11 @@ func _on_tower_card_selected(tower_id: StringName) -> void:
 	var cost := _tower_cost(tower_id)
 	_poke_feedback("已选 %s 型塔 · 造价 %d · 点地面放置" % [_tower_name(tower_id), cost],
 			Color(0.75, 0.83, 0.92, 1.0))
+	# 清单 SFX-BUILD-01「进入建造模式」：定位提示，不是确认音。
+	# 挂在「选中塔牌」这一下，因为这就是玩家进入建造模式的动作。
+	var audio = _audio_node()
+	if audio != null:
+		audio.call("play", &"SFX-BUILD-01")
 
 
 func _on_tower_card_cleared() -> void:
@@ -783,18 +878,26 @@ func _on_placement_result() -> void:
 	# 只有这一帧的红框和一行字。加一条「放置非法」音（清单 SFX-BUILD-02：
 	# 「放置非法，要与红色高亮同时」）——不然玩家低头看塔牌栏时，
 	# 抬头只看到红框闪过了、字也淡掉了，等于没反馈。
-	_play_placement_denied()
+	_play_placement_denied(reason)
 	_show_slot(fb, slot, point, "occupied" if reason == &"occupied" else "illegal")
 	fb.flash(_reason_text(reason), Color(0.94, 0.62, 0.55, 1.0))
 
 
 ## 建造被拒的音。拿不到音效层就静默——音效缺失不该把红框也一起弄没了。
-func _play_placement_denied() -> void:
+##
+## 分两种：「已占用」是玩家点到了有塔的格子，属于操作失误里最轻的一种，
+## 用更短更软的 SFX-BUILD-07；其余（钱不够以外的 overlap/blocked/no_facing/
+## outside_slot）用 SFX-BUILD-02。两者听感要分得开，清单也是分开的两条。
+func _play_placement_denied(reason: StringName = &"") -> void:
 	var flow := get_node_or_null("/root/Flow")
 	if flow == null or not flow.has_method("get_audio_feedback"):
 		return
 	var audio = flow.get_audio_feedback()
-	if audio != null and audio.has_method("play"):
+	if audio == null or not audio.has_method("play"):
+		return
+	if reason == &"occupied":
+		audio.call("play", &"SFX-BUILD-07")
+	else:
 		audio.call("play", &"SFX-BUILD-02")
 
 
