@@ -1,0 +1,671 @@
+[
+  {
+    "base_points": [
+      3,
+      2,
+      3
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          360.0,
+          -90.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 16.0
+      },
+      {
+        "at": [
+          -90.0,
+          0.0
+        ],
+        "fee": 0,
+        "kind": "A",
+        "time": 34.0
+      },
+      {
+        "at": [
+          360.0,
+          90.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 56.0
+      },
+      {
+        "at": [
+          120.0,
+          -90.0
+        ],
+        "fee": 5,
+        "kind": "A",
+        "time": 76.0
+      },
+      {
+        "at": [
+          120.0,
+          90.0
+        ],
+        "fee": 10,
+        "kind": "A",
+        "time": 108.0
+      },
+      {
+        "at": [
+          -60.0,
+          0.0
+        ],
+        "fee": 0,
+        "kind": "A",
+        "time": 120.0
+      }
+    ],
+    "fee_remaining": 410,
+    "kills": 23,
+    "leaks": 1,
+    "min_fee": 0,
+    "passive_ticks": 20,
+    "reaction_seconds": 2.0,
+    "seconds": 207.0,
+    "seed": 4702,
+    "station": 1,
+    "won": true
+  },
+  {
+    "base_points": [
+      3,
+      3,
+      1
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          0.0,
+          -120.0
+        ],
+        "fee": 0,
+        "kind": "A",
+        "time": 2.0
+      },
+      {
+        "at": [
+          180.0,
+          90.0
+        ],
+        "fee": 30,
+        "kind": "C",
+        "time": 34.0
+      },
+      {
+        "at": [
+          360.0,
+          -120.0
+        ],
+        "fee": 5,
+        "kind": "A",
+        "time": 52.0
+      },
+      {
+        "at": [
+          0.0,
+          60.0
+        ],
+        "fee": 5,
+        "kind": "C",
+        "time": 76.0
+      },
+      {
+        "at": [
+          360.0,
+          60.0
+        ],
+        "fee": 20,
+        "kind": "C",
+        "time": 128.0
+      },
+      {
+        "at": [
+          180.0,
+          90.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 260.0
+      },
+      {
+        "at": [
+          180.0,
+          -30.0
+        ],
+        "fee": 50,
+        "kind": "C",
+        "time": 282.0
+      }
+    ],
+    "fee_remaining": 230,
+    "kills": 25,
+    "leaks": 2,
+    "min_fee": 0,
+    "passive_ticks": 20,
+    "reaction_seconds": 2.0,
+    "seconds": 332.0,
+    "seed": 4702,
+    "station": 2,
+    "won": true
+  },
+  {
+    "base_points": [
+      3,
+      3,
+      1
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          -30.0,
+          -30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 16.0
+      },
+      {
+        "at": [
+          60.0,
+          30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 42.0
+      },
+      {
+        "at": [
+          -180.0,
+          30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 64.0
+      },
+      {
+        "at": [
+          180.0,
+          -30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 104.0
+      },
+      {
+        "at": [
+          -120.0,
+          120.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 126.0
+      },
+      {
+        "at": [
+          90.0,
+          150.0
+        ],
+        "fee": 20,
+        "kind": "C",
+        "time": 192.0
+      },
+      {
+        "at": [
+          120.0,
+          -90.0
+        ],
+        "fee": 20,
+        "kind": "A",
+        "time": 202.0
+      }
+    ],
+    "fee_remaining": 340,
+    "kills": 31,
+    "leaks": 2,
+    "min_fee": 10,
+    "passive_ticks": 20,
+    "reaction_seconds": 2.0,
+    "seconds": 258.0,
+    "seed": 4702,
+    "station": 3,
+    "won": true
+  },
+  {
+    "base_points": [
+      3
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          690.0,
+          0.0
+        ],
+        "fee": 0,
+        "kind": "A",
+        "time": 2.0
+      },
+      {
+        "at": [
+          540.0,
+          150.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 42.0
+      },
+      {
+        "at": [
+          570.0,
+          270.0
+        ],
+        "fee": 180,
+        "kind": "C",
+        "time": 58.0
+      }
+    ],
+    "fee_remaining": 220,
+    "kills": 4,
+    "leaks": 0,
+    "min_fee": 0,
+    "passive_ticks": 14,
+    "reaction_seconds": 2.0,
+    "seconds": 60.0,
+    "seed": 4702,
+    "station": 4,
+    "won": true
+  },
+  {
+    "base_points": [
+      3,
+      2,
+      3
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          360.0,
+          -90.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 18.0
+      },
+      {
+        "at": [
+          -90.0,
+          0.0
+        ],
+        "fee": 30,
+        "kind": "A",
+        "time": 36.0
+      },
+      {
+        "at": [
+          360.0,
+          90.0
+        ],
+        "fee": 45,
+        "kind": "C",
+        "time": 60.0
+      },
+      {
+        "at": [
+          120.0,
+          -90.0
+        ],
+        "fee": 5,
+        "kind": "A",
+        "time": 78.0
+      },
+      {
+        "at": [
+          120.0,
+          90.0
+        ],
+        "fee": 10,
+        "kind": "A",
+        "time": 108.0
+      },
+      {
+        "at": [
+          -60.0,
+          0.0
+        ],
+        "fee": 0,
+        "kind": "A",
+        "time": 120.0
+      }
+    ],
+    "fee_remaining": 410,
+    "kills": 23,
+    "leaks": 1,
+    "min_fee": 0,
+    "passive_ticks": 20,
+    "reaction_seconds": 6.0,
+    "seconds": 208.0,
+    "seed": 4702,
+    "station": 1,
+    "won": true
+  },
+  {
+    "base_points": [
+      3,
+      3,
+      1
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          0.0,
+          -120.0
+        ],
+        "fee": 15,
+        "kind": "A",
+        "time": 6.0
+      },
+      {
+        "at": [
+          180.0,
+          90.0
+        ],
+        "fee": 30,
+        "kind": "C",
+        "time": 36.0
+      },
+      {
+        "at": [
+          360.0,
+          -120.0
+        ],
+        "fee": 5,
+        "kind": "A",
+        "time": 54.0
+      },
+      {
+        "at": [
+          0.0,
+          60.0
+        ],
+        "fee": 5,
+        "kind": "C",
+        "time": 78.0
+      },
+      {
+        "at": [
+          360.0,
+          60.0
+        ],
+        "fee": 20,
+        "kind": "C",
+        "time": 126.0
+      },
+      {
+        "at": [
+          180.0,
+          90.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 264.0
+      },
+      {
+        "at": [
+          180.0,
+          -30.0
+        ],
+        "fee": 50,
+        "kind": "C",
+        "time": 288.0
+      }
+    ],
+    "fee_remaining": 230,
+    "kills": 25,
+    "leaks": 2,
+    "min_fee": 0,
+    "passive_ticks": 20,
+    "reaction_seconds": 6.0,
+    "seconds": 336.0,
+    "seed": 4702,
+    "station": 2,
+    "won": true
+  },
+  {
+    "base_points": [
+      1,
+      3,
+      1
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          -30.0,
+          -30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 18.0
+      },
+      {
+        "at": [
+          60.0,
+          30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 42.0
+      },
+      {
+        "at": [
+          -180.0,
+          30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 66.0
+      },
+      {
+        "at": [
+          180.0,
+          -30.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 102.0
+      },
+      {
+        "at": [
+          -120.0,
+          120.0
+        ],
+        "fee": 10,
+        "kind": "C",
+        "time": 126.0
+      },
+      {
+        "at": [
+          90.0,
+          150.0
+        ],
+        "fee": 60,
+        "kind": "C",
+        "time": 192.0
+      },
+      {
+        "at": [
+          120.0,
+          -90.0
+        ],
+        "fee": 60,
+        "kind": "A",
+        "time": 204.0
+      }
+    ],
+    "fee_remaining": 290,
+    "kills": 29,
+    "leaks": 4,
+    "min_fee": 10,
+    "passive_ticks": 20,
+    "reaction_seconds": 6.0,
+    "seconds": 258.0,
+    "seed": 4702,
+    "station": 3,
+    "won": true
+  },
+  {
+    "base_points": [
+      3
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          690.0,
+          0.0
+        ],
+        "fee": 15,
+        "kind": "A",
+        "time": 6.0
+      },
+      {
+        "at": [
+          540.0,
+          150.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 42.0
+      }
+    ],
+    "fee_remaining": 370,
+    "kills": 4,
+    "leaks": 0,
+    "min_fee": 0,
+    "passive_ticks": 14,
+    "reaction_seconds": 6.0,
+    "seconds": 60.0,
+    "seed": 4702,
+    "station": 4,
+    "won": true
+  },
+  {
+    "base_points": [
+      3
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          690.0,
+          0.0
+        ],
+        "fee": 15,
+        "kind": "A",
+        "time": 6.0
+      },
+      {
+        "at": [
+          540.0,
+          150.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 42.0
+      }
+    ],
+    "fee_remaining": 335,
+    "kills": 4,
+    "leaks": 0,
+    "min_fee": 0,
+    "passive_ticks": 14,
+    "reaction_seconds": 6.0,
+    "seconds": 57.0,
+    "seed": 0,
+    "station": 4,
+    "won": true
+  },
+  {
+    "base_points": [
+      3
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          690.0,
+          0.0
+        ],
+        "fee": 15,
+        "kind": "A",
+        "time": 6.0
+      },
+      {
+        "at": [
+          540.0,
+          150.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 42.0
+      }
+    ],
+    "fee_remaining": 380,
+    "kills": 5,
+    "leaks": 0,
+    "min_fee": 0,
+    "passive_ticks": 14,
+    "reaction_seconds": 6.0,
+    "seconds": 57.0,
+    "seed": 1,
+    "station": 4,
+    "won": true
+  },
+  {
+    "base_points": [
+      3
+    ],
+    "bridge_alive": true,
+    "builds": [
+      {
+        "at": [
+          690.0,
+          0.0
+        ],
+        "fee": 15,
+        "kind": "A",
+        "time": 6.0
+      },
+      {
+        "at": [
+          540.0,
+          150.0
+        ],
+        "fee": 0,
+        "kind": "C",
+        "time": 42.0
+      }
+    ],
+    "fee_remaining": 370,
+    "kills": 4,
+    "leaks": 0,
+    "min_fee": 0,
+    "passive_ticks": 14,
+    "reaction_seconds": 6.0,
+    "seconds": 57.0,
+    "seed": 42,
+    "station": 4,
+    "won": true
+  }
+]

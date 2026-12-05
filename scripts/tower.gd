@@ -89,6 +89,17 @@ func _physics_process(delta: float) -> void:
 	flash = maxf(0.0, flash - delta)
 	if data.attack <= 0.0:
 		return
+	if data.kind == "C":
+		cooldown -= delta
+		if cooldown <= 0.0:
+			cooldown += data.attack_interval
+			if enemy_source.is_valid():
+				for enemy: BattleEnemy in enemy_source.call().duplicate():
+					if is_instance_valid(enemy) and not enemy.dead and in_range(enemy.position):
+						flash = 0.14
+						enemy.take_damage(data.special_damage,true)
+		queue_redraw()
+		return
 	scan_time += delta
 	if scan_time >= 1.0 / 30.0:
 		scan_time = fmod(scan_time, 1.0 / 30.0)

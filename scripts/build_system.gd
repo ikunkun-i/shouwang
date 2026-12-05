@@ -44,7 +44,7 @@ func placement_reason(point: Vector2, stats: TowerData) -> StringName:
 		var offset := (blocked - center).abs()
 		if offset.x < BattleTrack.CELL - 0.001 and offset.y < BattleTrack.CELL - 0.001:
 			return &"blocked"
-	if track.choose_facing(center) == Vector2.ZERO and not track.expanded_cells.has(center):
+	if stats.kind == "A" and track.choose_facing(center) == Vector2.ZERO and not track.expanded_cells.has(center):
 		return &"no_facing"
 	return &""
 

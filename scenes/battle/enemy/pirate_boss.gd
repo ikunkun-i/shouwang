@@ -20,6 +20,7 @@ func setup(route_track: BattleTrack, config: BossData, seed_value: int) -> void:
 	tuning = config
 	var stats := EnemyData.new()
 	stats.kind = "Boss"
+	stats.display_name = "海盗头领"
 	stats.max_health = tuning.max_health
 	stats.speed = tuning.speed
 	stats.ignores_blocking = true
@@ -61,7 +62,8 @@ func summon_reinforcements() -> void:
 	if not summon.is_valid(): return
 	var at := maxf(0.0, progress - tuning.summon_behind)
 	for i in range(rng.randi_range(3,4)):
-		summon.call(["A","B","C"][rng.randi_range(0,2)], maxf(0.0, at-i*15.0))
+		var pool := ["A","A","B"] if phase==1 else ["A","C","N"]
+		summon.call(pool[rng.randi_range(0,2)], maxf(0.0, at-i*30.0))
 	var points: Array[Vector2] = [track.sample(0,at)]
 	skill_used.emit("殊死一搏", points)
 

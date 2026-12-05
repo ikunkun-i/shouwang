@@ -16,6 +16,10 @@ var scan_time := 0.0
 var cooldown := 0.0
 var hit_flash := 0.0
 var blocked := false
+var blocking_tower: BattleTower
+var blink_used := false
+var blink_flash := 0.0
+var blink_from := Vector2.ZERO
 var frozen_left := 0.0
 var slow_left := 0.0
 var slow_factor := 1.0
@@ -34,7 +38,9 @@ func remaining_distance() -> float:
 
 func can_attack(tower: BattleTower) -> bool:
 	# 检测圆心是实际 25×25 判定框中心，1 格 = 30 单位。
-	return is_instance_valid(tower) and not tower.dead and position.distance_to(tower.position) <= data.attack_radius + 0.001
+	if not is_instance_valid(tower) or tower.dead: return false
+	if data.kind == "N" and (tower.position-position).dot(track.direction_at(route_id,progress,route_variant)) < -0.001: return false
+	return position.distance_to(tower.position) <= data.attack_radius + 0.001
 
 func select_target() -> void:
 	target = null
@@ -55,7 +61,18 @@ func select_target() -> void:
 func _physics_process(delta: float) -> void:
 	if dead or data == null:
 		return
+	blink_flash = maxf(0.0,blink_flash-delta)
 	if update_status(delta): return
+	# 忍者先走到真实接触点，再尝试一次越塔；不在进入攻击范围时提前触发。
+	if data.kind == "N" and not blink_used:
+		move_along_route(data.speed*slow_factor*delta)
+		if dead: return
+		if blocked and try_blink():
+			queue_redraw()
+			return
+		if not blocked:
+			queue_redraw()
+			return
 	hit_flash = maxf(0.0, hit_flash - delta)
 	scan_time += delta
 	if scan_time >= 1.0 / 30.0:
@@ -74,6 +91,7 @@ func _physics_process(delta: float) -> void:
 
 func move_along_route(distance: float) -> void:
 	blocked = false
+	blocking_tower = null
 	var remaining := distance
 	while remaining > 0.00001 and not dead:
 		var corner := track.next_corner_progress(route_id, progress, route_variant)
@@ -98,6 +116,7 @@ func move_along_route(distance: float) -> void:
 					if gap <= permitted:
 						permitted = gap
 						blocked = true
+						blocking_tower = tower
 		progress += permitted
 		position = track.sample(route_id, progress, route_variant)
 		remaining -= permitted
@@ -132,7 +151,7 @@ func arrive() -> void:
 func _draw() -> void:
 	if data == null:
 		return
-	var shade := Color("9ca5ad") if hit_flash <= 0 else Color.WHITE
+	var shade := Color({"A":"ed9a6c","B":"e7d778","C":"8fc8db","N":"c192ee"}.get(data.kind,"eeeeee")) if hit_flash <= 0 else Color.WHITE
 	if data.invisible:
 		shade.a = 0.45
 	if data.invisible:
@@ -147,6 +166,7 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(-5,-5,10,10), Color("343b42"))
 	draw_rect(Rect2(-12.5,-17,25*health/data.max_health,2), shade)
+	draw_string(ThemeDB.fallback_font,Vector2(-4,4),data.kind,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.BLACK)
 
 func update_status(delta: float) -> bool:
 	var was_frozen := frozen_left > 0.0
@@ -163,3 +183,28 @@ func apply_slow(multiplier: float, duration: float) -> void:
 	if has_method("accepts_negative_effects") and not call("accepts_negative_effects"): return
 	slow_factor = minf(slow_factor,multiplier)
 	slow_left = maxf(slow_left,duration)
+
+func try_blink() -> bool:
+	if data.kind != "N" or blink_used or frozen_left>0 or not is_instance_valid(blocking_tower): return false
+	if not track.on_road(blocking_tower.position): return false
+	# 沿路径弧长找出阻挡塔后的第一个完整空位，拐角也不切路、不改route_variant。
+	var landing_progress := progress
+	var limit := minf(track.route_length(route_id,route_variant)-1.0,progress+BattleTrack.CELL*3)
+	while landing_progress < limit:
+		landing_progress += 1.0
+		var landing := track.sample(route_id,landing_progress,route_variant)
+		var offset := (landing-blocking_tower.position).abs()
+		if offset.x<HALF_SIZE+BattleTower.HALF_SIZE+0.1 and offset.y<HALF_SIZE+BattleTower.HALF_SIZE+0.1: continue
+		for tower: BattleTower in tower_source.call():
+			if not is_instance_valid(tower) or tower.dead or tower==blocking_tower: continue
+			var gap := (landing-tower.position).abs()
+			if gap.x<27.6 and gap.y<27.6: return false
+		blink_from = position
+		progress = landing_progress
+		position = landing
+		blink_used = true
+		blink_flash = 0.7
+		blocked = false
+		target = null
+		return true
+	return false

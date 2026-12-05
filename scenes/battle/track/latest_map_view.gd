@@ -87,9 +87,7 @@ func _draw() -> void:
 			"slot": draw_slot(item.p)
 			"base": draw_base(item.node)
 			"tower": draw_tower(item.node)
-			"enemy":
-				var size := 14 if item.node is PirateBoss else 6
-				draw_block(item.p,size,30 if item.node is PirateBoss else 16,Color("eeeae5"))
+			"enemy": draw_enemy(item.node)
 	var spawns: Array[Vector2] = []
 	for route in battle.track.all_route_points():
 		if spawns.has(route[0]): continue
@@ -102,7 +100,7 @@ func _draw() -> void:
 		draw_info()
 		draw_string(font,Vector2(30,714),"1 战塔  2 盾塔  3 力场高塔  4 沟壕 | Q 散热 W 锈蚀 E 凝固 Y 开辟 U 净化 → 左键（P1无经济验收）",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
 func draw_base(base: BattleBase) -> void:
-	# 基地恢复原撤离堡垒；敌人继续使用白色占位，不改变基地逻辑坐标。
+	# 基地恢复原撤离堡垒；敌人使用类型标记，不改变基地逻辑坐标。
 	var foot := project(base.position)
 	var unit := projection.x.length()
 	var size := Vector2(68,70)*unit if station<3 else Vector2(124,109)*unit
@@ -143,7 +141,7 @@ func draw_info() -> void:
 	draw_string(font,Vector2(44,79),battle.status,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("bac6ce"))
 	draw_rect(Rect2(24,635,1232,63),Color(0.02,0.03,0.04,0.9))
 	draw_string(font,Vector2(44,660),"空格 开战  /  R 重置  /  F 无防御  /  T 加速  /  Tab 纯地图",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("d9dfe3"))
-	draw_string(font,Vector2(44,685),"P1美术验收 · 四塔新素材 / 敌人占位 · 逻辑格网不变 · 测试建造不扣费",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("9babb6"))
+	draw_string(font,Vector2(44,685),"敌人标记：A 裂甲 / B 脉冲 / C 幽影 / N 忍者 / BOSS 海盗头领 · 测试建造不扣费",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("9babb6"))
 
 var tower_textures: Dictionary = {}
 func draw_tower(tower: BattleTower) -> void:
@@ -189,3 +187,20 @@ func draw_skills() -> void:
 			var bounds: Rect2 = battle.track.grid_bounds
 			draw_line(project(Vector2(bounds.position.x,center.y),1),project(Vector2(bounds.end.x,center.y),1),Color("e4faff"),5,true)
 			draw_line(project(Vector2(center.x,bounds.position.y),1),project(Vector2(center.x,bounds.end.y),1),Color("e4faff"),5,true)
+
+func draw_enemy(enemy: BattleEnemy) -> void:
+	# 颜色、字母与血条区分敌人；仅调试占位，不冒充最终角色素材。
+	var boss := enemy is PirateBoss
+	var tint := Color({"A":"ed9a6c","B":"e7d778","C":"8fc8db","N":"c192ee","Boss":"e66776"}.get(enemy.data.kind,"eeeeee"))
+	var height := 30.0 if boss else 16.0
+	if enemy.data.invisible: tint.a = 0.55
+	if enemy.frozen_left>0: tint = Color("86eeff")
+	draw_block(enemy.position,14 if boss else 6,height,tint)
+	var p := project(enemy.position,height)+Vector2(0,-5)
+	var label := "BOSS" if boss else enemy.data.kind
+	if enemy.data.kind=="N": label += "·" if not enemy.blink_used else "−"
+	draw_string(font,p+Vector2(-9,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+	draw_rect(Rect2(p+Vector2(-12,-15),Vector2(24,3)),Color("17222a"))
+	draw_rect(Rect2(p+Vector2(-12,-15),Vector2(24*clampf(enemy.health/enemy.data.max_health,0,1),3)),tint)
+	if enemy.blink_flash>0:
+		draw_dashed_line(project(enemy.blink_from,4),project(enemy.position,4),Color("dbadff"),2,4,true)

@@ -47,7 +47,7 @@ func configuration_errors() -> Array[String]:
 			var route := int(entry.get("route", -1))
 			if not track.has_route(route, StringName(entry.get("variant", ""))) or route < 0 or route >= bases.size():
 				errors.append("航路或基地映射缺失")
-			if String(entry.get("kind", "")) not in ["A", "B", "C"] or int(entry.get("count", 0)) <= 0 or float(entry.get("interval", 0.0)) < 0.0 or float(entry.get("start", 0.0)) < 0.0:
+			if String(entry.get("kind", "")) not in ["A", "B", "C", "N"] or int(entry.get("count", 0)) <= 0 or float(entry.get("interval", 0.0)) < 0.0 or float(entry.get("start", 0.0)) < 0.0:
 				errors.append("投放参数非法")
 	return errors
 
