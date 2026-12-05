@@ -75,6 +75,17 @@ var _guide: CanvasLayer = null
 var _pending_tower: StringName = &""
 var _finished := false
 
+## 上一次采样时每座塔的 muzzle 闪光值、每个敌人的受击闪光值，键是实例 id。
+## 只用来判断「这一帧是不是刚好开火 / 刚好挨打」，见 _pulse_combat_sounds。
+var _tower_flash_seen: Dictionary = {}
+var _enemy_flash_seen: Dictionary = {}
+
+## 已经发生但还没在采样里对应上的拆塔次数。
+## tower_sold 先发、塔随后 queue_free，而采样要到下一帧才发现它不见了。
+## 记个数就能把「自己拆掉」和「被敌人打爆」分开——两者是不同的音：
+## 拆塔已经有 tower_sold → SFX-BUILD-06，采样这边不能再补一条 SFX-CBT-04。
+var _sold_pending: int = 0
+
 
 func _ready() -> void:
 	# 0. 先按当前关号把这一关的内容装进来：换航路、挪基地、定波次。
@@ -113,6 +124,11 @@ func _ready() -> void:
 	# 3. 战斗事实 → 冻结信号。用 P2 的 CombatFactsBridge，不再自己翻译（理由见文件头）。
 	_attach_facts_bridge()
 
+	# 3.5 拆塔与打爆要分开：P1 的 try_sell 和 take_damage 都会把塔从 live_towers 里
+	#     立刻摘掉，采样那边单看「塔没了」分辨不出是哪种。tower_sold 是已有的冻结信号
+	#     （P2 的桥转发），订阅它只是为了记账，不 emit、不改签名。
+	SignalBus.tower_sold.connect(_on_tower_sold_for_sound)
+
 	# 4. 建造判定结果 → 塔位高亮
 	build.placement_result.changed.connect(_on_placement_result)
 
@@ -123,6 +139,14 @@ func _ready() -> void:
 	# 6. 提示怎么开始
 	_poke_feedback("按 空格 开始第 1 波", Color(0.98, 0.86, 0.55, 1.0))
 	set_process_unhandled_input(true)
+
+	# 6.5 战斗内的「开火 / 受击 / 塔被打掉」三音。
+	# P1 的 scripts/tower.gd 与 scripts/enemy.gd 只设了一个闪光计时（tower.flash、
+	# enemy.hit_flash），既没有信号也不发 CombatEvents 事实，而这两个文件归 P1、我不能改。
+	# 所以只能在装配器里各帧读一次这两个**只读**的公开变量，靠「值变大了」判断
+	# 「这一帧刚开火 / 刚挨打」。读变量不动 P1 的任何逻辑，也不需要 P1 改代码。
+	# 若将来 P1 愿意加 tower_fired / enemy_hit 事实，把这一段删掉换成订阅即可。
+	set_process(true)
 
 	# 7. 首关引导：只在玩家第一次开战时弹一次。
 	# 放在最后，因为引导里的高亮框要按 HUD 与塔牌栏的真实位置画，
@@ -291,6 +315,94 @@ func _waves_of(level: Dictionary) -> Array[WaveData]:
 
 
 # ============================================================
+# 战斗内的动作音（开火 / 受击 / 塔被摧毁）
+# ============================================================
+#
+# 为什么用每帧采样、而不是订阅事实：
+#   P1 的 BattleTower 与 BattleEnemy 各自只维护一个闪光倒计时
+#     scripts/tower.gd:14        var flash := 0.0     （attack_target 里置 0.14）
+#     scripts/enemy.gd:17        var hit_flash := 0.0 （take_damage 里置 0.1）
+#   除此之外没有任何信号、也不往 CombatEvents 发「开火」「受击」事实。
+#   这三个脚本都归 P1，我不能改。而这两个变量都是公开的、只读的——
+#   每帧读一次不会影响 P1 的任何判定，是最小侵入的接法。
+#
+# 为什么靠「值变大」判断：
+#   闪光值是每帧递减的，只有在被重新赋值的那一刻才变大。
+#   所以「这一帧的值 > 上一帧记下的值」等价于「这一帧刚开火 / 刚挨打」。
+#   反过来若判「值 > 0」，一次开火会连响 8 帧（0.14 秒 / 每帧 0.016）。
+#
+# 为什么每座塔、每个敌人各记一份：
+#   同一个值放全局，两座塔同时开火时第二次不算「变大」，会漏掉一座。
+#   键用实例 id，塔或敌人被释放后顺手从字典里删掉，不会越存越多。
+
+func _process(_delta: float) -> void:
+	if _finished:
+		return
+	_pulse_combat_sounds()
+
+
+func _pulse_combat_sounds() -> void:
+	var audio = _audio_node()
+	if audio == null:
+		# 音效层没起来时直接返回，不要每帧都去 get_node 一遍。
+		return
+
+	# ---- 塔：开火 / 被摧毁 ----
+	var alive: Array[BattleTower] = build.live_towers()
+	for tower in alive:
+		var key := tower.get_instance_id()
+		var seen := float(_tower_flash_seen.get(key, 0.0))
+		var now := tower.flash
+		if now > seen:
+			# 三种塔的开火音不同（清单 CBT-01 直线 / CBT-02 范围爆发 / 阻挡塔不开火）。
+			if String(tower.data.kind) == "A":
+				audio.call("play", &"SFX-CBT-01")
+			elif String(tower.data.kind) == "C":
+				audio.call("play", &"SFX-CBT-02")
+		_tower_flash_seen[key] = now
+
+	# 上一帧还在、这一帧不见了的塔：可能是自己拆的，也可能是被敌人打爆的。
+	# 先用 _sold_pending 抵掉自己拆的那几次（那几次已经播过 SFX-BUILD-06），
+	# 剩下的一律按「被打爆」播 SFX-CBT-04。
+	var gone := 0
+	var still_alive: Dictionary = {}
+	for tower in alive:
+		still_alive[tower.get_instance_id()] = true
+	for key in _tower_flash_seen.keys():
+		if not still_alive.has(key):
+			_tower_flash_seen.erase(key)
+			gone += 1
+	var exploded := gone - mini(_sold_pending, gone)
+	_sold_pending = maxi(0, _sold_pending - gone)
+	for i in range(exploded):
+		audio.call("play", &"SFX-CBT-04")
+
+	# ---- 敌人：受击 ----
+	var enemies: Array[BattleEnemy] = director.live_enemies()
+	for enemy in enemies:
+		var key2 := enemy.get_instance_id()
+		var seen2 := float(_enemy_flash_seen.get(key2, 0.0))
+		if enemy.hit_flash > seen2:
+			audio.call("play", &"SFX-CBT-05")
+		_enemy_flash_seen[key2] = enemy.hit_flash
+
+	var live_ids: Dictionary = {}
+	for enemy in enemies:
+		live_ids[enemy.get_instance_id()] = true
+	for key2 in _enemy_flash_seen.keys():
+		if not live_ids.has(key2):
+			_enemy_flash_seen.erase(key2)
+
+
+## 音效层。和 _feedback_node 一样从 Flow 上取，拿不到返回 null 而不是报错。
+func _audio_node():
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return null
+	return flow.get_audio_feedback()
+
+
+# ============================================================
 # 装配：经济适配器
 # ============================================================
 
@@ -349,6 +461,12 @@ func _on_combat_events_changed() -> void:
 	var audio = flow.get_audio_feedback()
 	if audio != null and audio.has_method("play_enemy_death"):
 		audio.play_enemy_death(kind)
+
+
+## 记一笔「这是玩家自己拆的」，采样那边据此不播打爆音。
+## 只记账，不播声音：拆塔音（SFX-BUILD-06）由 audio_feedback 自己订这条信号播。
+func _on_tower_sold_for_sound(_tower_id: int, _refund: int) -> void:
+	_sold_pending += 1
 
 
 # ============================================================
@@ -626,12 +744,28 @@ func _on_placement_result() -> void:
 	if reason == &"payment_rejected":
 		# 钱不够是 P2 拒绝的（P2 已经发过 fee_insufficient），
 		# 这里补一条带塔型的说明，避免「点了没反应」。
+		# 声音不用补：P2 的 fee_insufficient 已经让 audio_feedback 播了 SFX-ECO-04。
 		fb.flash_insufficient_fee(_tower_cost(_pending_tower), GameState.fee)
 		_show_slot(fb, slot, point, "illegal")
 		return
 
+	# 其余拒绝原因（occupied / overlap / blocked / no_facing / outside_slot）没有任何信号，
+	# 只有这一帧的红框和一行字。加一条「放置非法」音（清单 SFX-BUILD-02：
+	# 「放置非法，要与红色高亮同时」）——不然玩家低头看塔牌栏时，
+	# 抬头只看到红框闪过了、字也淡掉了，等于没反馈。
+	_play_placement_denied()
 	_show_slot(fb, slot, point, "occupied" if reason == &"occupied" else "illegal")
 	fb.flash(_reason_text(reason), Color(0.94, 0.62, 0.55, 1.0))
+
+
+## 建造被拒的音。拿不到音效层就静默——音效缺失不该把红框也一起弄没了。
+func _play_placement_denied() -> void:
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return
+	var audio = flow.get_audio_feedback()
+	if audio != null and audio.has_method("play"):
+		audio.call("play", &"SFX-BUILD-02")
 
 
 ## 悬停预览：鼠标停在哪一格，就把那一格该是什么颜色亮出来。
