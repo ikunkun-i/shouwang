@@ -440,19 +440,24 @@ static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Arr
 			warnings.append("所有敌人的击杀奖励算出来相同；若口径是「按强度定价」，确认血量/加成是否漏改")
 
 static func _check_waves(warnings: Array[String]) -> void:
-	var index := JsonConfig.load_dict(WAVES_INDEX_PATH)
-	if index.is_empty():
-		warnings.append("waves/index.json 读不到，波次显示会缺数据")
-		return
-	var files := JsonConfig.get_array(index, "waves")
-	var total := JsonConfig.get_int(index, "total_waves", 0)
-	if total > 0 and total != files.size():
-		warnings.append("waves.index 的 total_waves=%d 与 files=%d 不一致" % [total, files.size()])
-	for raw_name in files:
-		var path := "res://data/waves/" + String(raw_name)
-		if not FileAccess.file_exists(path):
-			warnings.append("波次文件缺失：%s（P1 尚未提交，界面会显示空波次）" % path)
-
+	# 三关各一份索引：1-1 / 1-2 / 1-3。缺哪关的索引就只警告那一关。
+	for index_path in [
+		"res://data/waves/index.json",
+		"res://data/waves/index_level2.json",
+		"res://data/waves/index_level3.json",
+	]:
+		var index := JsonConfig.load_dict(index_path)
+		if index.is_empty():
+			warnings.append("%s 读不到，对应关卡的波次显示会缺数据" % index_path)
+			continue
+		var files := JsonConfig.get_array(index, "waves")
+		var total := JsonConfig.get_int(index, "total_waves", 0)
+		if total > 0 and total != files.size():
+			warnings.append("%s 的 total_waves=%d 与 files=%d 不一致" % [index_path, total, files.size()])
+		for raw_name in files:
+			var path := "res://data/waves/" + String(raw_name)
+			if not FileAccess.file_exists(path):
+				warnings.append("波次文件缺失：%s（检查 P1 three_level_wave_contract 是否已同步）" % path)
 
 static func _tower_ids(towers: Dictionary) -> Array[String]:
 	var ids: Array[String] = []
@@ -460,6 +465,7 @@ static func _tower_ids(towers: Dictionary) -> Array[String]:
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	return ids
+
 
 
 

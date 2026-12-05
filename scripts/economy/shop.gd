@@ -214,9 +214,16 @@ func get_challenge_info() -> Dictionary:
 		"enemy_names": _enemy_names(),
 		"note": "",
 	}
-	var index := JsonConfig.load_dict(WAVES_INDEX_PATH)
+	var next_station := GameState.station_index + 1
+	if next_station >= GameState.total_stations:
+		result["note"] = "已是最后一关，没有下一波敌情"
+		result["view_only"] = true
+		return result
+	var index_path := _wave_index_path(next_station)
+	var index := JsonConfig.load_dict(index_path)
 	if index.is_empty():
-		result["note"] = "波次数据未就绪"
+		result["note"] = "波次数据未就绪（%s）" % index_path
+		result["view_only"] = true
 		return result
 	for raw_name in JsonConfig.get_array(index, "waves"):
 		var file_name := String(raw_name)
@@ -244,6 +251,18 @@ func get_challenge_info() -> Dictionary:
 	# P3 的挑战面板目前只读 note；给个 view_only 兼容旧字段。
 	result["view_only"] = true
 	return result
+
+
+## 每关一份波次索引：0 → index.json，1 → index_level2.json，2 → index_level3.json。
+func _wave_index_path(station_index: int) -> String:
+	match station_index:
+		0:
+			return "res://data/waves/index.json"
+		1:
+			return "res://data/waves/index_level2.json"
+		2:
+			return "res://data/waves/index_level3.json"
+	return "res://data/waves/index.json"
 
 
 ## 把汇总后的波次构成拼成人话，直接给 P3 的挑战面板显示（不需要 P3 再解析）。
@@ -506,6 +525,7 @@ func _shuffle(items: Array) -> void:
 		var tmp: Variant = items[i]
 		items[i] = items[j]
 		items[j] = tmp
+
 
 
 
