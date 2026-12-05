@@ -77,9 +77,12 @@ func advance_to_next_station() -> bool:
 # 信号处理
 # ============================================================
 
-## 普通敌人漏到基地 → 扣 1 点（每基地 3 点，2026-12-03 策划口径）。
+## 基地被普通敌人打空 → 按配置扣点。
+## P1 当前只在基地 HP 归零时发一次 base_lost，所以默认一次扣光该基地的 3 点；
+## 等 P1 改成「每漏一个敌人扣 1 点」后，把 economy.json 的 base_lost_deduction 改成 1。
 func _on_base_lost(_base_id: int) -> void:
-	GameState.change_base_points(-1)
+	var deduction := JsonConfig.get_int(_config, "base_lost_deduction", 1)
+	GameState.change_base_points(-maxi(deduction, 1))
 
 
 ## Boss 直接摧毁基地 → 扣掉该基地剩余点数（具体数值由 P1 传，P2 只结算）。
@@ -155,6 +158,7 @@ func _base_points_for(station_index: int) -> int:
 	# 配置里没有这一关（例如关数被改动过），给一个保守值而不是 0：0 会让本关直接失败。
 	push_warning("Settlement: data/economy.json 的 stations 里没有第 %d 关，按 %d 点兜底" % [station_index, FALLBACK_STATION_BASE_POINTS])
 	return FALLBACK_STATION_BASE_POINTS
+
 
 
 

@@ -38,6 +38,7 @@
       "id": "skill_attack_up",
       "kind": "tower_skill",
       "name": "加攻击力",
+      "desc": "拖到塔上：攻击力 ×1.3，持续 25 秒；要求攻击力 ≥ 1（对 B 阻挡塔无效）",
       "price": 2,
       "target": "tower",
       "requires_attack_min": 1,
@@ -55,6 +56,7 @@
       "id": "skill_range_up",
       "kind": "tower_skill",
       "name": "加攻击范围",
+      "desc": "拖到塔上：A 射线 1 格宽→3 格宽，C 方阵 3×3→4×4，持续 25 秒；要求攻击力 ≥ 1",
       "price": 2,
       "target": "tower",
       "requires_attack_min": 1,
@@ -73,6 +75,7 @@
       "id": "skill_berserk",
       "kind": "tower_skill",
       "name": "狂暴模式",
+      "desc": "拖到塔上：攻击间隔减半，持续 15 秒；无目标也按节奏空击",
       "price": 2,
       "target": "tower",
       "requires_attack_min": 1,
@@ -90,6 +93,7 @@
       "id": "skill_repair",
       "kind": "tower_skill",
       "name": "修理",
+      "desc": "拖到塔上：每 0.25 秒回 25 点，持续 7 秒，最多共 700 点；回到上限即停",
       "price": 2,
       "target": "tower",
       "requires_attack_min": 0,
@@ -109,6 +113,7 @@
       "id": "skill_freeze",
       "kind": "cell_skill",
       "name": "冰冻",
+      "desc": "拖到空格：经过的敌人移速减半，持续 30 秒；离开格子后减速仍保留",
       "price": 2,
       "target": "cell",
       "duration": 30.0,
@@ -128,6 +133,7 @@
       "id": "skill_poison",
       "kind": "cell_skill",
       "name": "毒气",
+      "desc": "拖到格子：3×3 范围内敌我双方每秒失去 100 点，持续 10 秒；离开即停",
       "price": 2,
       "target": "cell",
       "duration": 10.0,
@@ -148,6 +154,7 @@
     }
   ]
 }
+
 
 
 
