@@ -16,6 +16,8 @@ var skill_points: Array[Vector2] = []
 var skill_name := ""
 var effect_left := 0.0
 var clean_view := false
+var skills: BattleSkills
+var selected_skill: StringName = &""
 
 func _ready() -> void:
 	base.configure_points(LevelContent.configured_base_points())
@@ -38,6 +40,10 @@ func _ready() -> void:
 			assert(build.place_fixture(spec.point,TowerData.make(spec.kind))!=null)
 	view.battle = self
 	view.prepare()
+	skills = BattleSkills.new()
+	skills.build = build
+	skills.enemy_source = director.live_enemies
+	add_child(skills)
 	DisplayServer.window_set_title("守望 / Level4 / 最后撤离点 · P1验收")
 
 func start() -> void:
@@ -60,6 +66,7 @@ func fact_changed() -> void:
 
 func finish(won: bool) -> void:
 	outcome = "胜利" if won else "失败"
+	if skills != null: skills.enabled = false
 	for tower in build.live_towers(): tower.set_physics_process(false)
 	for enemy in director.live_enemies(): enemy.set_physics_process(false)
 
@@ -71,7 +78,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: start()
-			KEY_1,KEY_2,KEY_3: selected_kind = ["A","B","C"][event.keycode-KEY_1]
+			KEY_1,KEY_2,KEY_3,KEY_4:
+				selected_kind = ["A","B","C","D"][event.keycode-KEY_1]
+				selected_skill = &""
+			KEY_Q,KEY_W,KEY_E,KEY_Y,KEY_U:
+				selected_skill = {KEY_Q:&"skill_heat",KEY_W:&"skill_corrosion",KEY_E:&"skill_solidify",KEY_Y:&"skill_expand",KEY_U:&"skill_purify"}[event.keycode]
 			KEY_T: Engine.time_scale = 4.0 if Engine.time_scale<2 else 1.0
 			KEY_TAB: clean_view = not clean_view
 			KEY_R,KEY_F:
@@ -92,6 +103,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not director.finished:
 		# 显示投影先求逆，再用原12单位容差；不把屏幕距离当战斗距离。
 		var point: Vector2 = view.pick_point(event.position)
+		if selected_skill != &"":
+			var result := skills.cast(selected_skill,point)
+			status = "技能：%s / %s" % [BattleSkills.PROFILES[selected_skill].name, "成功" if result == &"" else result]
+			return
 		var reason := build.placement_reason(point,TowerData.make(selected_kind))
 		if reason==&"":
 			build.place_fixture(point,TowerData.make(selected_kind))

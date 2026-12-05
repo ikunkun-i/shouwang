@@ -16,6 +16,9 @@ var scan_time := 0.0
 var cooldown := 0.0
 var hit_flash := 0.0
 var blocked := false
+var frozen_left := 0.0
+var slow_left := 0.0
+var slow_factor := 1.0
 
 func configure(stats: EnemyData, route: int, route_track: BattleTrack, variant: StringName = &"") -> void:
 	data = stats
@@ -52,6 +55,7 @@ func select_target() -> void:
 func _physics_process(delta: float) -> void:
 	if dead or data == null:
 		return
+	if update_status(delta): return
 	hit_flash = maxf(0.0, hit_flash - delta)
 	scan_time += delta
 	if scan_time >= 1.0 / 30.0:
@@ -65,7 +69,7 @@ func _physics_process(delta: float) -> void:
 			cooldown = data.attack_interval
 	else:
 		cooldown = data.attack_interval
-		move_along_route(data.speed * delta)
+		move_along_route(data.speed * slow_factor * delta)
 	queue_redraw()
 
 func move_along_route(distance: float) -> void:
@@ -79,10 +83,11 @@ func move_along_route(distance: float) -> void:
 			return
 		var direction := track.direction_at(route_id, progress, route_variant)
 		var permitted := step
-		if not data.ignores_blocking and tower_source.is_valid():
+		if tower_source.is_valid():
 			for tower: BattleTower in tower_source.call():
 				if not is_instance_valid(tower) or tower.dead:
 					continue
+				if data.ignores_blocking and tower.data.kind != "D": continue
 				var offset := tower.position - position
 				var side := absf(offset.dot(Vector2(-direction.y, direction.x)))
 				var forward := offset.dot(direction)
@@ -142,3 +147,19 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(-5,-5,10,10), Color("343b42"))
 	draw_rect(Rect2(-12.5,-17,25*health/data.max_health,2), shade)
+
+func update_status(delta: float) -> bool:
+	var was_frozen := frozen_left > 0.0
+	frozen_left = maxf(0.0, frozen_left-delta)
+	slow_left = maxf(0.0, slow_left-delta)
+	if slow_left == 0: slow_factor = 1.0
+	return was_frozen
+
+func apply_freeze(duration: float) -> void:
+	# 新手稿明确包括Boss；凝固优先于超频免控。
+	frozen_left = maxf(frozen_left,duration)
+
+func apply_slow(multiplier: float, duration: float) -> void:
+	if has_method("accepts_negative_effects") and not call("accepts_negative_effects"): return
+	slow_factor = minf(slow_factor,multiplier)
+	slow_left = maxf(slow_left,duration)

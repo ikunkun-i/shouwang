@@ -16,7 +16,7 @@ Edit this game background for production. Keep the original 16:9 composition, el
 
 显示实现：latest_map_view.gd，四关同一投影轴，按地图范围适配比例。
 道路采样屏幕位置对应的背景，渐变边缘；平台绘制顶面、金属侧墙和接地阴影。
-塔、敌人和基地均保留白色几何占位，战斗坐标不变。
+塔与敌人保留白色几何占位；基地恢复原撤离堡垒贴图和生命条，战斗坐标不变。
 pick_point 屏幕点击先命中抬高顶面，再返回逻辑格心；不要直接用屏幕像素做建造判断。
 
 第四关修正：删除路面预放点对 slots 的追加；测试塔从合法道路外 slots 选择。
