@@ -57,7 +57,8 @@ func _physics_process(delta: float) -> void:
 	if scan_time >= 1.0 / 30.0:
 		scan_time = fmod(scan_time, 1.0 / 30.0)
 		select_target()
-	if can_target(target):
+	# 目标可能已在两次扫描之间被其它塔击杀释放，必须在类型化调用前检查。
+	if is_instance_valid(target) and can_target(target):
 		cooldown -= delta
 		if cooldown <= 0.0:
 			attack_target()
@@ -67,7 +68,7 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 func attack_target() -> void:
-	if not can_target(target):
+	if not is_instance_valid(target) or not can_target(target):
 		return
 	last_hit = target.position - position
 	flash = 0.14

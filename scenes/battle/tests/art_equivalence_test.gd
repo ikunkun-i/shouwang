@@ -1,6 +1,5 @@
 extends SceneTree
 ## 比较相同输入下白模版和美术版的全部事实，防止换皮改变战斗逻辑。
-const SCENES := ["res://scenes/battle/battle.tscn","res://scenes/battle/battle_level_1_art.tscn"]
 var failures := 0
 func _initialize() -> void:
 	call_deferred("run")
@@ -9,9 +8,15 @@ func verify(ok: bool, label: String) -> void:
 		failures+=1
 		push_error(label)
 func run() -> void:
+	for pair in [["res://scenes/battle/battle.tscn", "res://scenes/battle/battle_level_1_art.tscn"], ["res://scenes/battle/battle_level_2.tscn", "res://scenes/battle/battle_level_2_art.tscn"], ["res://scenes/battle/battle_level_3.tscn", "res://scenes/battle/battle_level_3_art.tscn"]]:
+		await compare_pair(pair)
+	print("ART_EQUIVALENCE failures=%d" % failures)
+	quit(0 if failures==0 else 1)
+
+func compare_pair(pair: Array) -> void:
 	for defenses in [true,false]:
 		var battles: Array[Node2D] = []
-		for path in SCENES:
+		for path in pair:
 			var battle: Node2D = load(path).instantiate()
 			battle.use_defenses = defenses
 			battle.process_mode = Node.PROCESS_MODE_DISABLED
@@ -26,7 +31,7 @@ func run() -> void:
 			verify(original.build.placement_reason(slot,TowerData.make("B"))==art.build.placement_reason(slot,TowerData.make("B")),"建造合法性一致")
 		for battle in battles: battle.director.start()
 		var steps := 0
-		while not original.director.finished and steps<14400:
+		while not original.director.finished and steps<36000:
 			for battle in battles:
 				for tower in battle.build.live_towers().duplicate(): tower._physics_process(1.0/60.0)
 				for enemy in battle.director.live_enemies().duplicate():
@@ -41,5 +46,3 @@ func run() -> void:
 		print("ART_EQUIVALENCE defenses=%s result=%s steps=%d facts=%d" % [defenses,art.result,steps,art.events.history.size()])
 		for battle in battles: battle.queue_free()
 		await process_frame
-	print("ART_EQUIVALENCE failures=%d" % failures)
-	quit(0 if failures==0 else 1)

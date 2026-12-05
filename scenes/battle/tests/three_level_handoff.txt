@@ -1,0 +1,69 @@
+2026-12-05 P1 三关交接（仅 P1 资产、逻辑与独立验收）
+
+已完成：
+A：LevelContent.get_level(station_index, art) 提供 0/1/2 三关地图 PackedScene、
+   battlefield_transform、base_positions、waves、paths 和 preview_scene。
+   不存在的关卡返回空字典，不用第一关掩盖缺失。
+   P3 正式 battle_runner/Flow 未改：用户明确要求只交付配置与验收入口。
+E：全部基地失守才失败（用户于 12/05 确认）。单基地失守后其他路线继续。
+   BattleBase.configure_points(points) 启用每次普通漏怪扣一点的事实模式。
+   points 必须读取 P2 的 base_points_per_base，不改 GameState，不另算代币。
+   destroy_remaining_points() 只上报一次 base_destroyed 与剩余点数，普通漏怪不重复扣。
+   Boss 在第四关，设计待用户提供，本体与技能本次未做。
+F：scripts/data/three_level_wave_contract.json 交付真实三关共 11 波；
+   是 P1 当前 tres 的结构导出，非策划最终平衡，也不替代 P2 data/waves。
+   WaveData.parse_document 兼容现有 P2 wave/v1 顶层 path_id；每组可覆盖路径。
+   未知路径/分支、非法数量与时间返回错误，开战前也会校验整张表。
+G：目标释放后的悬空引用已修复；回归覆盖普通/特殊伤害、隐身波及、阻挡、
+   多路线终点、建造失败与占用、波次终局及原版/美术版全事实顺序等价。
+美术：二、三关复用第一关四张贴图，不新增素材；白模入口保留。
+
+验收入口：
+scenes/battle/tests/content_preview.tscn：F6，F1/F2/F3 切三关；空格开波；
+T 加速；R 重置预放；F 清防御后空格验证所有基地失守。使用 P2 的每基地点数。
+G 开启测试补放，数字 1/2/3 选 A/B/C，点击空出的合法塔位可在战斗中补放（不扣费）。
+第二关原十二塔在三点模式下无法无人操作通过；胜利回归于第四波前合法补防御。
+这是 P1 战斗可达性验收，不代表 P2 经济平衡通过；未改塔/敌数值或波次。
+Inspector 的 station_index=0/1/2 与 with_art 控制起始关卡/白模或美术。
+独立美术场景：scenes/battle/battle_level_1_art.tscn、battle_level_2_art.tscn、
+battle_level_3_art.tscn。仍继承原白模生命参数；地图换皮不改变战斗逻辑。
+点数专项场景：battle_level_1_points.tscn、battle_level_2_points.tscn、
+battle_level_3_points.tscn。独立验收不接经济桥，不购买、不发费用。
+
+路径映射（所有关卡都为三目标基地）：
+path_1 -> route 0 -> 基地1；path_2 -> route 1 -> 基地2；path_3 -> route 2 -> 基地3。
+第一关：三路均只有默认分支（空字符串）。
+第二关：route 0/1 默认分支；route 2 默认从左下进入，lower_right 从右下，
+upper_left / upper_right 分别从左右绕行进入中央基地上侧。
+第三关：route 0 默认及 lower；route 1 默认及 outer；route 2 默认及 right。
+所有分支都是连续地面航路，没有暗道；交叉不瞬移、不自动换路。
+
+给 P2（可直接发群，本次没有代发）：
+“P1 已交付 LevelContent 与 three_level_wave_contract.json。三关各有 3 个基地，
+当前 economy.json 的 base_count 为 1/1/2、总点数 3/3/6，与地图不一致。
+请核对基地数量与总点数，并按 11 波真实路径/分支补齐 wave_02/03 与经济规划。
+普通漏怪发 base_lost；摧毁发 base_destroyed(base_id, points_lost)，均只经事实桥结算。”
+
+给 P3（可直接发群，本次没有代发）：
+“请 battle_runner 按 GameState.station_index 调 LevelContent.get_level，
+在节点 ready 前装配对应 track_scene、battlefield_transform 与 base_positions，
+再将 waves 交给 WaveDirector；按 P2 配置 configure_points。仍只挂一份
+CombatFactsBridge。P1 不改 Flow/HUD；正式菜单目前尚未接三关配置。”
+
+不确定，保留原测试行为，不能当作定稿：
+1. 隐身敌人多塔排序：当前前方/距离/塔序号。可选继续此规则（可复现），
+   或改为最近塔（更简单但改变目标行为），等策划确认。
+2. C 塔面板 1 点：当前只结算范围 350；可选主目标另加 1（多一次普通伤害），
+   或仅作为索敌开关（现状）。未自行更改。
+3. 护甲：正式三类敌人均为 0；旧固定减伤字段仅兼容测试。若未来加护甲，
+   可选固定减法或比例减法；需先确定公式。
+4. C 塔 4×4 偏移属于技能接入，本次未实施。可选格心对称（跨半格边界），
+   或固定偏向四个整格（与落点关联）；等待 P2 技能口径。
+5. 免费券、技能施加、升级倍率与 P3 塔/敌图标本次未改。
+
+本次验证：Godot 4.7.2；以下 11 个脚本均通过，无脚本运行错误：
+content_contract_test、base_points_test、target_lifetime_test、combat_test、
+placement_test、scenario_test、level2_test、level3_test、art_equivalence_test、
+content_preview_test、three_level_visual_check。
+最后一项使用实际 GL 窗口检查二三关画面、坐标吸附/重复占用，以及 F1/F2/F3
+切关、F 清防御、数字键选择 C 塔与点击补放。截图保存在本地预览目录。

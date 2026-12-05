@@ -25,8 +25,31 @@ func live_enemies() -> Array[BattleEnemy]:
 func start() -> void:
 	if running or finished or waves.is_empty():
 		return
+	# 开战前整表校验，避免无效航路投放失败后被误判为清空胜利。
+	var errors := configuration_errors()
+	if not errors.is_empty():
+		push_error("波次配置无效：" + "; ".join(errors))
+		finish(false)
+		return
 	running = true
 	begin_next_wave()
+
+func configuration_errors() -> Array[String]:
+	var errors: Array[String] = []
+	if track == null or enemy_parent == null:
+		errors.append("缺少航路或敌人父节点")
+		return errors
+	for wave in waves:
+		if wave == null or wave.entries.is_empty():
+			errors.append("空波次")
+			continue
+		for entry in wave.entries:
+			var route := int(entry.get("route", -1))
+			if not track.has_route(route, StringName(entry.get("variant", ""))) or route < 0 or route >= bases.size():
+				errors.append("航路或基地映射缺失")
+			if String(entry.get("kind", "")) not in ["A", "B", "C"] or int(entry.get("count", 0)) <= 0 or float(entry.get("interval", 0.0)) < 0.0 or float(entry.get("start", 0.0)) < 0.0:
+				errors.append("投放参数非法")
+	return errors
 
 func begin_next_wave() -> void:
 	wave_index += 1
@@ -72,15 +95,20 @@ func enemy_killed(enemy: BattleEnemy) -> void:
 	killed += 1
 	# 只产出击杀事实，不在 P1 发放 50 费用。
 	if events != null:
-		events.publish(&"enemy_killed", {"enemy_id": enemy.name, "kind": enemy.data.kind, "route": enemy.route_id})
+		events.publish(&"enemy_killed", {"enemy_id": String(enemy.name), "kind": enemy.data.kind, "route": enemy.route_id})
 
 func enemy_arrived(enemy: BattleEnemy) -> void:
 	enemies.erase(enemy)
+	if finished:
+		return
 	leaked += 1
 	bases[enemy.route_id].receive_leak()
 
 func base_destroyed(_base: BattleBase) -> void:
-	# 测试规则：任一基地失守即失败。只发布一次终局事实。
+	# 2026-12-05 用户确认：所有基地失守才失败，单基地失守不终止其他路线。
+	for base in bases:
+		if is_instance_valid(base) and base.health > 0:
+			return
 	finish(false)
 
 func finish(won: bool) -> void:

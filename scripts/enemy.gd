@@ -58,7 +58,7 @@ func _physics_process(delta: float) -> void:
 		scan_time = fmod(scan_time, 1.0 / 30.0)
 		select_target()
 	# 测试口径：有可攻击塔时停步攻击；隐身只豁免阻挡，不豁免攻击行为。
-	if can_attack(target):
+	if is_instance_valid(target) and can_attack(target):
 		cooldown -= delta
 		if cooldown <= 0.0:
 			target.take_damage(data.attack)

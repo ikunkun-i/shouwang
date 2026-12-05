@@ -1,5 +1,6 @@
 extends "res://scenes/battle/tests/local_runner.gd"
 ## 独立美术预览入口，只覆盖绘制；沿用原装配、输入、费用边界与波次。
+@export var art_title := "第一关 · 带美术资源版 · 月面前哨"
 const GROUND := preload("res://scenes/battle/track/art/lunar_ground.png")
 func _draw() -> void:
 	draw_texture_rect(GROUND,Rect2(0,0,1280,720),false)
@@ -7,8 +8,8 @@ func _draw() -> void:
 	# 预览信息只占屏幕上下边缘，给地图留出完整空间；不是 P3 正式 HUD。
 	draw_rect(Rect2(0,0,1280,98),Color(0.025,0.04,0.05,0.86))
 	draw_line(Vector2(40,97),Vector2(1240,97),Color(0.5,0.75,0.8,0.4))
-	draw_string(font,Vector2(40,44),"守望  /  撤离点 01",HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color("e3ecee"))
-	draw_string(font,Vector2(42,76),"第一关 · 带美术资源版 · 月面前哨",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("91aab4"))
+	draw_string(font,Vector2(40,44),"守望  /  " + level_label,HORIZONTAL_ALIGNMENT_LEFT,-1,28,Color("e3ecee"))
+	draw_string(font,Vector2(42,76),art_title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("91aab4"))
 	draw_string(font,Vector2(790,43),status,HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("e3ecee"))
 	draw_string(font,Vector2(790,74),"%s  /  %.0f×  /  放置测试：%s" % [mode,Engine.time_scale,"开" if placement_mode else "关"],HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("91aab4"))
 	draw_rect(Rect2(0,622,1280,98),Color(0.025,0.04,0.05,0.88))

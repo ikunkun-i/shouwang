@@ -1,0 +1,41 @@
+[gd_scene load_steps=10 format=3]
+[ext_resource type="Script" path="res://scenes/battle/tests/art_runner.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/battle/track/level_i_1_3_art.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/build_system.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/wave_director.gd" id="4"]
+[ext_resource type="Script" path="res://scenes/battle/track/art_base.gd" id="5"]
+
+[ext_resource type="Resource" path="res://scripts/data/level3_wave_01.tres" id="w1"]
+[ext_resource type="Resource" path="res://scripts/data/level3_wave_02.tres" id="w2"]
+[ext_resource type="Resource" path="res://scripts/data/level3_wave_03.tres" id="w3"]
+[ext_resource type="Resource" path="res://scripts/data/level3_wave_04.tres" id="w4"]
+
+[node name="Battle" type="Node2D"]
+script = ExtResource("1")
+level_label = "I-1-3（带美术资源版）"
+art_title = "第3关 · 带美术资源版 · 月面前哨"
+wave_resources = Array[Resource]([ExtResource("w1"), ExtResource("w2"), ExtResource("w3"), ExtResource("w4")])
+
+[node name="Battlefield" type="Node2D" parent="."]
+position = Vector2(625, 350)
+scale = Vector2(0.85, 0.85)
+
+[node name="航路" parent="Battlefield" instance=ExtResource("2")]
+
+[node name="基地1" type="Node2D" parent="Battlefield"]
+position = Vector2(-150, -30)
+script = ExtResource("5")
+
+[node name="基地2" type="Node2D" parent="Battlefield"]
+position = Vector2(120, -180)
+script = ExtResource("5")
+
+[node name="基地3" type="Node2D" parent="Battlefield"]
+position = Vector2(0, 210)
+script = ExtResource("5")
+
+[node name="BuildSystem" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="WaveDirector" type="Node" parent="."]
+script = ExtResource("4")
