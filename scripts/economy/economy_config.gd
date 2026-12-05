@@ -164,6 +164,9 @@ static func _check_stations(economy: Dictionary, errors: Array[String], warnings
 
 	var total := stations.size()
 	var per_base := JsonConfig.get_int(economy, "base_points_per_base", 0)
+	var lost_deduction := JsonConfig.get_int(economy, "base_lost_deduction", 1)
+	if lost_deduction < 1 or (per_base > 0 and lost_deduction > per_base):
+		errors.append("base_lost_deduction=%d 必须在 [1, base_points_per_base=%d] 内" % [lost_deduction, per_base])
 	for i in stations.size():
 		var entry: Variant = stations[i]
 		if typeof(entry) != TYPE_DICTIONARY:
@@ -457,6 +460,7 @@ static func _tower_ids(towers: Dictionary) -> Array[String]:
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	return ids
+
 
 
 

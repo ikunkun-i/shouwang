@@ -237,9 +237,27 @@ func get_challenge_info() -> Dictionary:
 			total += count
 		result["waves"].append({"file": file_name, "enemies": counts, "total": total})
 	result["available"] = not (result["waves"] as Array).is_empty()
-	if not result["available"]:
+	if result["available"]:
+		result["note"] = _challenge_summary(result["waves"], result["enemy_names"])
+	else:
 		result["note"] = "波次文件还没提交（P1 数据未就绪）"
+	# P3 的挑战面板目前只读 note；给个 view_only 兼容旧字段。
+	result["view_only"] = true
 	return result
+
+
+## 把汇总后的波次构成拼成人话，直接给 P3 的挑战面板显示（不需要 P3 再解析）。
+func _challenge_summary(waves: Array, names: Dictionary) -> String:
+	var lines: Array[String] = ["下一关敌情"]
+	for i in waves.size():
+		var wave: Dictionary = waves[i]
+		var enemies: Dictionary = wave.get("enemies", {})
+		var parts: Array[String] = []
+		for enemy_id in enemies.keys():
+			var display := String(names.get(String(enemy_id), String(enemy_id)))
+			parts.append("%s×%d" % [display, int(enemies[enemy_id])])
+		lines.append("第 %d 波：%s" % [i + 1, "、".join(parts)])
+	return "\n".join(lines)
 
 
 ## 敌人 id → 显示名，给挑战面板用。
@@ -488,6 +506,7 @@ func _shuffle(items: Array) -> void:
 		var tmp: Variant = items[i]
 		items[i] = items[j]
 		items[j] = tmp
+
 
 
 
