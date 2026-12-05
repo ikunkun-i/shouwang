@@ -101,6 +101,13 @@
       "planning_duration": 100.0
     }
   ],
+  "_boss_station_draft": {
+    "station_index": 3,
+    "level": "I-1-5",
+    "base_count": 3,
+    "base_points": 9,
+    "_status": "占位草稿：L4 已砍、保留 L5 Boss。等 P1/策划给基地数、每基地点数与波次后，把这一条移进 stations，并把 total_stations 从 3 改成 4；代码不需要改"
+  },
   "_stations_note": "P1 2026-12-05 交接：三关各有 3 个基地；每基地 3 点，本关总点数 9。base_points 必须等于 3 × base_count，EconomyConfig 会校验",
   "_planning_note": "planning_kills 按 P1 three_level_wave_contract 的真实波次（24/27/33）；duration 是经济侧假设，只给模拟用"
 }

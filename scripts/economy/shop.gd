@@ -220,6 +220,10 @@ func get_challenge_info() -> Dictionary:
 		result["view_only"] = true
 		return result
 	var index_path := _wave_index_path(next_station)
+	if not FileAccess.file_exists(index_path):
+		result["note"] = "波次数据未就绪（%s）" % index_path
+		result["view_only"] = true
+		return result
 	var index := JsonConfig.load_dict(index_path)
 	if index.is_empty():
 		result["note"] = "波次数据未就绪（%s）" % index_path
@@ -262,6 +266,9 @@ func _wave_index_path(station_index: int) -> String:
 			return "res://data/waves/index_level2.json"
 		2:
 			return "res://data/waves/index_level3.json"
+		3:
+			# L4 砍掉、保留 L5 Boss；Boss 关的波次索引等 P1 交付后再补文件。
+			return "res://data/waves/index_level5.json"
 	return "res://data/waves/index.json"
 
 
@@ -525,6 +532,7 @@ func _shuffle(items: Array) -> void:
 		var tmp: Variant = items[i]
 		items[i] = items[j]
 		items[j] = tmp
+
 
 
 
