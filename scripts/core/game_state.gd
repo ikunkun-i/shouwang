@@ -14,7 +14,7 @@ extends Node
 # ============================================================
 
 ## 资源硬上限。启动时由 EconomyConfig 按 data/economy.json 写入，只防溢出与异常刷值，
-## 不参与平衡：正常一局第 5 关的费用产出约 3400、代币总产出约 600，都远低于上限。
+## 不参与平衡：三关费用产出约 2100、代币总产出 27，都远低于上限；Boss 关接入后再复核。
 var fee_cap: int = 9999
 var tokens_cap: int = 99999
 
@@ -170,3 +170,4 @@ func note_enemy_killed() -> void:
 
 func note_tower_built() -> void:
 	towers_built += 1
+
