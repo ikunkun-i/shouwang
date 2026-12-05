@@ -17,15 +17,43 @@ extends RefCounted
 ##      而 P1 只做了 3 关。多出来的两站必须报清楚「第 4 站没有图」，
 ##      而不是悄悄让玩家再打一遍第 3 关还以为是自己记错了。
 
-## P1 目前做好的关卡数（0/1/2 → I-1-1 / I-1-2 / I-1-3）。
-## 这里写死是**故意**的：它要能在一秒内回答「第 4 站有没有图」。
-## P1 补了 I-1-4 之后，这个数要跟着改——所以下面越界时会把这句话原样报出来。
-const READY_STATIONS := 3
-
 ## P1 的关卡内容源。用路径 preload 而不是直接写 `LevelContent.get_level()`：
 ## 后者依赖 class_name 全局缓存，缓存没重建时会变成解析错误、整个文件都加载不了；
 ## 路径 preload 只依赖文件在不在，缺了是运行期报错，其余功能照常。
 const LEVEL_CONTENT := preload("res://scripts/data/level_content.gd")
+
+## 探测上限。P2 现在配 3 个 station，Boss 关预留到第 4 站；留 8 是为了将来加关不必改这里。
+const MAX_PROBE_STATIONS := 8
+
+## ready_count() 的缓存。-1 表示还没探测过。
+## 用 static var 而不是 const：探一次要问八九次文件系统，每关装配都问一遍没必要。
+static var _ready_stations_cache: int = -1
+
+
+## P1 第 N 站用的场景在不在。**照抄 `scripts/data/level_content.gd` 的路径规则**：
+## 第 1 站是 `battle.tscn`（不是 `battle_level_1.tscn`），之后才有编号版。
+## 这里问的是「文件在不在」而不是「get_level 返回什么」——
+## 后者会把场景 instantiate 再 free 一遍，只为了知道有没有，代价太大。
+static func _scene_exists(station_index: int) -> bool:
+	var number := station_index + 1
+	var path := "res://scenes/battle/battle.tscn" if number == 1 \
+			else "res://scenes/battle/battle_level_%d.tscn" % number
+	return ResourceLoader.exists(path)
+
+
+## P1 目前做好的关卡数（0/1/2 → I-1-1 / I-1-2 / I-1-3）。
+##
+## **不再写死**（2026-12-05 P2 对接单 P0-2 之后改）：P1 补了 I-1-4 的场景文件，
+## 这个数自己就变成 4，本文件与装配器都不用再改一行。
+## 之前写死 3 的代价是「P1 交了图、P3 忘了改常量」= 新关被静默当成没有。
+static func ready_count() -> int:
+	if _ready_stations_cache >= 0:
+		return _ready_stations_cache
+	var count := 0
+	while count < MAX_PROBE_STATIONS and _scene_exists(count):
+		count += 1
+	_ready_stations_cache = count
+	return count
 
 
 ## 取某一站的内容。取不到返回空字典（调用方负责退回场景默认，并已经有报错）。
@@ -43,9 +71,10 @@ static func entry_for(station_index: int, with_art: bool = false) -> Dictionary:
 	if content.is_empty():
 		# P1 的 get_level 对不存在的关卡刻意返回空字典，不拿第一关顶替。
 		# 这里补一句「为什么空」，否则界面上只会表现为「第 4 站和第 3 站一模一样」。
+		var ready := ready_count()
 		push_error("BattleLevelTable: 第 %d 站没有关卡内容。P1 目前只交付了前 %d 站（I-1-1 ~ I-1-%d），而 P2 的 data/economy.json 配了 %d 个 station。要么 P1 补图，要么 P2 把 stations 减到 %d 个。" % [
-			station_index + 1, READY_STATIONS, READY_STATIONS,
-			GameState.total_stations, READY_STATIONS,
+			station_index + 1, ready, ready,
+			GameState.total_stations, ready,
 		])
 		return {}
 
@@ -69,9 +98,3 @@ static func entry_for(station_index: int, with_art: bool = false) -> Dictionary:
 		# preview_scene 留着给将来的「关卡缩略图」用，现在没人读。
 		"preview_scene": packed,
 	}
-
-
-## 本层能覆盖到第几站（等于 P1 做好的关卡数）。
-## 装配器用它判断「今天这一站是不是在复用上一站」，好把话说在前面。
-static func ready_count() -> int:
-	return READY_STATIONS

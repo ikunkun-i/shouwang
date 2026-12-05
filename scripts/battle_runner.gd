@@ -25,11 +25,11 @@ extends Node2D
 ##   现在只挂 P2 那一个，本文件只补 P2 桥接管不到的东西（死亡音要按敌型分、
 ##   见 _on_combat_events_changed）。
 
-## P1 目前做好的关卡数（0/1/2 → I-1-1 / I-1-2 / I-1-3）。
-## 与 `scripts/battle_level_table.gd` 的 READY_STATIONS 保持同一个数；
-## 这里单独留一份只是为了让「第 N 站没有专属关卡」这句警告在装配器里就能说出来。
-## P1 补了 I-1-4 之后这两处都要改。
-const READY_STATIONS_HINT := 3
+## 不再自己写死「P1 做好了几关」。
+## 原先这里是 `const READY_STATIONS_HINT := 3`，P1 补一张图就得记着改两个文件；
+## 现在问 `scripts/battle_level_table.gd` 的 `ready_count()`（它按场景文件在不在现场探测）。
+## 装配器与转接层各存一份关数，迟早会出现「表说 4 关、装配器说 3 关」。
+const LEVEL_TABLE_FOR_COUNT := "res://scripts/battle_level_table.gd"
 
 const HUD_SCENE := "res://scenes/ui/hud/hud.tscn"
 const BUILD_BRIDGE := "res://scripts/economy/build_economy_bridge.gd"
@@ -225,7 +225,7 @@ func _install_level() -> Dictionary:
 		track = battlefield.get_node_or_null("航路") as BattleTrack
 		if track == null:
 			push_error("BattleRunner: 场景里没有 航路 节点，本关无法建塔")
-		if GameState.station_index >= READY_STATIONS_HINT:
+		if GameState.station_index >= _ready_station_count():
 			push_warning("BattleRunner: 第 %d 站没有专属关卡，暂时复用场景里这张图。玩家会觉得「这关我打过」。" % (GameState.station_index + 1))
 		return {}
 
@@ -243,6 +243,16 @@ func _install_level() -> Dictionary:
 			int(level.get("index", 0)) + 1,
 			String(level.get("label", "?"))])
 	return level
+
+
+## P1 目前做好的关卡数。问转接层，不在装配器里另存一份。
+## 拿不到转接层时返回 0：那样「第 N 站没有专属关卡」这句话会照常报出来，
+## 比默认一个 3 更诚实——默认 3 会让第 4 站静默地当作「有内容」。
+func _ready_station_count() -> int:
+	var script := load(LEVEL_TABLE_FOR_COUNT) as GDScript
+	if script == null:
+		return 0
+	return int(script.call("ready_count"))
 
 
 ## 给一个基地启用点数模式，点数取 P2 的配置。
