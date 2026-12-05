@@ -1,12 +1,18 @@
 {
-  "_schema": "wave_index/v1",
-  "_note": "本关波次总数与顺序。界面显示“第 X 波 / 共 Y 波”时读这里的 total_waves，不要用数组长度硬算",
+  "_schema": "wave_index/v2",
+  "_source": "P1 three_level_wave_contract.json（2026-12-05）",
+  "_note": "本关波次总数与顺序；HUD「共 Y 波」与挑战面板读这里",
   "level": 1,
+  "station_index": 0,
   "total_waves": 3,
   "waves": [
     "wave_01.json",
     "wave_02.json",
     "wave_03.json"
   ],
-  "_todo": "wave_02/03 尚未创建，数量与难度曲线待 P1 首版可玩后调整"
+  "paths": {
+    "path_1": 0,
+    "path_2": 1,
+    "path_3": 2
+  }
 }

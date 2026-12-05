@@ -440,19 +440,43 @@ static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Arr
 			warnings.append("所有敌人的击杀奖励算出来相同；若口径是「按强度定价」，确认血量/加成是否漏改")
 
 static func _check_waves(warnings: Array[String]) -> void:
-	var index := JsonConfig.load_dict(WAVES_INDEX_PATH)
-	if index.is_empty():
-		warnings.append("waves/index.json 读不到，波次显示会缺数据")
-		return
-	var files := JsonConfig.get_array(index, "waves")
-	var total := JsonConfig.get_int(index, "total_waves", 0)
-	if total > 0 and total != files.size():
-		warnings.append("waves.index 的 total_waves=%d 与 files=%d 不一致" % [total, files.size()])
-	for raw_name in files:
-		var path := "res://data/waves/" + String(raw_name)
-		if not FileAccess.file_exists(path):
-			warnings.append("波次文件缺失：%s（P1 尚未提交，界面会显示空波次）" % path)
+	# 按 economy.stations 的关数逐关检查；当前 3 关，Boss 关（第 4 关）数据到了
+	# 再把 stations 加一条，这里会自动开始校验第 4 份索引。
+	var economy := JsonConfig.load_dict(ECONOMY_PATH)
+	var station_count := JsonConfig.get_array(economy, "stations").size()
+	if station_count <= 0:
+		station_count = 3
+	for i in station_count:
+		var index_path := _wave_index_path(i)
+		if not FileAccess.file_exists(index_path):
+			warnings.append("%s 不存在，第 %d 关的波次显示会缺数据" % [index_path, i + 1])
+			continue
+		var index := JsonConfig.load_dict(index_path)
+		if index.is_empty():
+			warnings.append("%s 读不到，第 %d 关的波次显示会缺数据" % [index_path, i + 1])
+			continue
+		var files := JsonConfig.get_array(index, "waves")
+		var total := JsonConfig.get_int(index, "total_waves", 0)
+		if total > 0 and total != files.size():
+			warnings.append("%s 的 total_waves=%d 与 files=%d 不一致" % [index_path, total, files.size()])
+		for raw_name in files:
+			var path := "res://data/waves/" + String(raw_name)
+			if not FileAccess.file_exists(path):
+				warnings.append("波次文件缺失：%s（检查 P1 three_level_wave_contract 是否已同步）" % path)
 
+
+## 第 i 关（0 起）的波次索引。L4 已砍，第 4 关是 L5 Boss。
+static func _wave_index_path(station_index: int) -> String:
+	match station_index:
+		0:
+			return "res://data/waves/index.json"
+		1:
+			return "res://data/waves/index_level2.json"
+		2:
+			return "res://data/waves/index_level3.json"
+		3:
+			return "res://data/waves/index_level5.json"
+	return "res://data/waves/index.json"
 
 static func _tower_ids(towers: Dictionary) -> Array[String]:
 	var ids: Array[String] = []
@@ -460,6 +484,8 @@ static func _tower_ids(towers: Dictionary) -> Array[String]:
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	return ids
+
+
 
 
 

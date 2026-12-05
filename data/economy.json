@@ -57,7 +57,7 @@
 
   "tokens": {
     "max_tokens": 99999,
-    "_status": "安全上限：只用于防溢出，正常一局总产出约 24（每基地 3 点）"
+    "_status": "安全上限：只用于防溢出，三关完美通关总产出 27（每关 9）"
   },
 
   "base_points_per_base": 3,
@@ -71,55 +71,47 @@
     "fail_bonus": 0,
     "max_tokens_per_station": 30,
     "_formula": "tokens_gained = 0（失败时）或 min(max_tokens_per_station, round(clear_base_bonus + base_points × tokens_per_base_point))",
-    "_status": "主策划 2026-12-03 口径：基地点数就是代币点数，1 点 = 1 代币，不再额外加通关奖励。完美通关第 1 关 = 3 代币，第 3 关起（2 个基地）= 6 代币",
-    "_why": "代币收入从每关 100 缩到 3–6，商店价格同步缩到 1–10（见 shop.json / cards.json），保持「一关能买 1–2 件」的手感"
+    "_status": "主策划 2026-12-03 口径：基地点数就是代币点数，1 点 = 1 代币。P1 2026-12-05 交接：三关均为 3 个基地，完美通关每关 9 代币，三关共 27",
+    "_why": "代币收入每关 9，商店价格 1–7（见 shop.json / cards.json），一关能买 1–2 件，三关约 5–8 次购买"
   },
 
   "stations": [
     {
       "index": 0,
       "name": "第 1 站",
-      "base_points": 3,
-      "base_count": 1,
-      "planning_kills": 18,
+      "base_points": 9,
+      "base_count": 3,
+      "planning_kills": 24,
       "planning_duration": 75.0
     },
     {
       "index": 1,
       "name": "第 2 站",
-      "base_points": 3,
-      "base_count": 1,
-      "planning_kills": 24,
-      "planning_duration": 85.0
+      "base_points": 9,
+      "base_count": 3,
+      "planning_kills": 27,
+      "planning_duration": 90.0
     },
     {
       "index": 2,
       "name": "第 3 站",
-      "base_points": 6,
-      "base_count": 2,
+      "base_points": 9,
+      "base_count": 3,
       "planning_kills": 33,
-      "planning_duration": 95.0
-    },
-    {
-      "index": 3,
-      "name": "第 4 站",
-      "base_points": 6,
-      "base_count": 2,
-      "planning_kills": 44,
-      "planning_duration": 105.0
-    },
-    {
-      "index": 4,
-      "name": "第 5 站",
-      "base_points": 6,
-      "base_count": 2,
-      "planning_kills": 60,
-      "planning_duration": 115.0
+      "planning_duration": 100.0
     }
   ],
-  "_stations_note": "base_points = 3 × base_count（每基地 3 点）；planning_kills / planning_duration 是 P1 波次定稿前的经济侧假设，只给自检与模拟用，不参与运行时逻辑，波次定稿后按 data/waves 复核",
-  "_planning_note": "planning_kills 取每关 ×1.35 的线性增长（18→60），保证击杀收入随关数线性增长而不是指数增长。P1 交付真实波次后，这里只做复核校准"
+  "_boss_station_draft": {
+    "station_index": 3,
+    "level": "I-1-5",
+    "base_count": 3,
+    "base_points": 9,
+    "_status": "占位草稿：L4 已砍、保留 L5 Boss。等 P1/策划给基地数、每基地点数与波次后，把这一条移进 stations，并把 total_stations 从 3 改成 4；代码不需要改"
+  },
+  "_stations_note": "P1 2026-12-05 交接：三关各有 3 个基地；每基地 3 点，本关总点数 9。base_points 必须等于 3 × base_count，EconomyConfig 会校验",
+  "_planning_note": "planning_kills 按 P1 three_level_wave_contract 的真实波次（24/27/33）；duration 是经济侧假设，只给模拟用"
 }
+
 
 
 
