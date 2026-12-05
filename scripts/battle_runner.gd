@@ -25,6 +25,12 @@ extends Node2D
 ##   现在只挂 P2 那一个，本文件只补 P2 桥接管不到的东西（死亡音要按敌型分、
 ##   见 _on_combat_events_changed）。
 
+## P1 目前做好的关卡数（0/1/2 → I-1-1 / I-1-2 / I-1-3）。
+## 与 `scripts/battle_level_table.gd` 的 READY_STATIONS 保持同一个数；
+## 这里单独留一份只是为了让「第 N 站没有专属关卡」这句警告在装配器里就能说出来。
+## P1 补了 I-1-4 之后这两处都要改。
+const READY_STATIONS_HINT := 3
+
 const HUD_SCENE := "res://scenes/ui/hud/hud.tscn"
 const BUILD_BRIDGE := "res://scripts/economy/build_economy_bridge.gd"
 ## P2 的「战斗事实 → 信号总线」适配器。P1 的 CombatEvents 只有一个 forward_fact 槽，
@@ -43,6 +49,11 @@ const LEVEL_TABLE := "res://scripts/battle_level_table.gd"
 	preload("res://scripts/data/test_wave_01.tres"),
 	preload("res://scripts/data/test_wave_02.tres"),
 	preload("res://scripts/data/test_wave_03.tres")]
+
+## 是否用 P1 的美术版航路（`battle_level_N_art.tscn` / `level_i_1_N_art.tscn`）。
+## P1 为三关各准备了一份美术版，白模与美术版在玩法上等价（他们的 art_equivalence_test 验过）。
+## 做成 @export 而不是读配置：这是「这一版发给谁看」的取舍，不是数据。
+@export var with_art := false
 
 @onready var battlefield: Node2D = $Battlefield
 ## 航路不再用 @onready 绑定：第 2 站以后要走不同的航路场景，
@@ -113,6 +124,11 @@ func _ready() -> void:
 		var base := node as BattleBase
 		base.events = events
 		base.on_lost = director.base_destroyed
+		# 点数口径交给 P2 的配置（P1 交接文档写明「按 P2 配置 configure_points」）。
+		# 不启用点数模式的话，基地仍是 P1 测试期的 100 血 / 漏怪 25 ——
+		# 也就是漏 4 个敌人才算失守一次，比策划口径松 4 倍，而且 HUD 上的
+		# 「基地 X / Y」会一直停在一个很大的数上，看起来像坏了。
+		_configure_base_points(base, id)
 		director.bases.append(base)
 
 	director.waves = _waves_of(level)
@@ -186,14 +202,17 @@ func _exit_tree() -> void:
 func _install_level() -> Dictionary:
 	var level := _lookup_level()
 	if level.is_empty():
-		# 找不到表（文件被删/语法错）：保持场景里写死的那一份，让战斗还能打。
-		# 这不是「静默降级」——_lookup_level() 已经 push_error 过具体原因。
+		# 取不到内容（P1 没有这一关 / 内容源缺失）：保持场景里写死的那一份，让战斗还能打。
+		# 这不是「静默降级」——_lookup_level() 已经 push_error 过具体原因；
+		# 这里再补一句给玩家看得懂的话，否则第 4 站会看起来和第 3 站一模一样。
 		track = battlefield.get_node_or_null("航路") as BattleTrack
 		if track == null:
 			push_error("BattleRunner: 场景里没有 航路 节点，本关无法建塔")
+		if GameState.station_index >= READY_STATIONS_HINT:
+			push_warning("BattleRunner: 第 %d 站没有专属关卡，暂时复用场景里这张图。玩家会觉得「这关我打过」。" % (GameState.station_index + 1))
 		return {}
 
-	if not _replace_track(String(level.get("track", ""))):
+	if not _replace_track(level.get("track_scene")):
 		# 新航路挂不上时，退回场景原来那张图继续打，至少不卡死。
 		track = battlefield.get_node_or_null("航路") as BattleTrack
 		if track == null:
@@ -203,51 +222,65 @@ func _install_level() -> Dictionary:
 	_apply_field_transform(level)
 	_place_bases(level)
 
-	print("[BattleRunner] 本关内容：第 %d 站 · %s · %s" % [
+	print("[BattleRunner] 本关内容：第 %d 站 · %s" % [
 			int(level.get("index", 0)) + 1,
-			String(level.get("label", "?")),
-			String(level.get("name", "?"))])
-	var note := String(level.get("note", ""))
-	if note != "":
-		# 复用关卡要说出来：不然测试时会以为「第 4 关和第 2 关长得一样」是我装配错了。
-		print("[BattleRunner] 备注：%s" % note)
+			String(level.get("label", "?"))])
 	return level
 
 
-## 读关卡表并取当前关号那一站。表不存在时不抛异常，返回空字典让调用方退回兜底。
+## 给一个基地启用点数模式，点数取 P2 的配置。
+##
+## 为什么在这里读而不是在 base.gd 里读：base.gd 归 P1，它的注释明写
+## 「不读取或写入 GameState.base_points」「点数必须来自 P2 配置，不在 P1 另设经济值」。
+## 装配器是唯一同时见得到 P1 节点与 P2 配置的地方，所以这一句必须落在这里。
+##
+## 读不到配置时**不启用**点数模式（保持 P1 的 100 血测试口径）并报出来：
+## 与其猜一个点数，不如让控制台明确说「经济配置没读到，基地血量是测试值」。
+func _configure_base_points(base: BattleBase, id: int) -> void:
+	var level_script := load("res://scripts/data/level_content.gd") as GDScript
+	if level_script == null:
+		push_error("BattleRunner: 读不到 LevelContent，基地%d 保持测试血量 100（应按点数）" % id)
+		return
+	var points: int = int(level_script.configured_base_points())
+	if points <= 0:
+		push_error("BattleRunner: P2 的 data/economy.json 没有有效的 base_points_per_base，基地%d 保持测试血量 100" % id)
+		return
+	base.configure_points(points)
+
+##
+## 关号来源是 GameState.station_index（P3 只读，P2 推进）——
+## 不自己维护一份「打到第几关」，那会和结算推进的关号各走各的。
 func _lookup_level() -> Dictionary:
 	if not ResourceLoader.exists(LEVEL_TABLE):
-		push_error("BattleRunner: 找不到关卡内容表 %s，本关沿用场景里写死的那张图" % LEVEL_TABLE)
+		push_error("BattleRunner: 找不到关卡内容转接层 %s，本关沿用场景里写死的那张图" % LEVEL_TABLE)
 		return {}
 	var script := load(LEVEL_TABLE) as GDScript
 	if script == null:
 		push_error("BattleRunner: %s 不是 GDScript，本关沿用场景里写死的那张图" % LEVEL_TABLE)
 		return {}
-	var entry: Dictionary = script.entry_for(GameState.station_index)
+	var entry: Dictionary = script.entry_for(GameState.station_index, with_art)
 	if entry.is_empty():
-		push_error("BattleRunner: 关卡内容表里取不到第 %d 站，本关沿用场景里写死的那张图" % GameState.station_index)
+		# entry_for 自己已经把「P1 只做了几关、P2 配了几站」报清楚了，这里不重复报。
+		return {}
 	return entry
 
 
-## 把战场下的旧「航路」换成关卡表指定的那张，成功返回 true。
+## 把战场下的旧「航路」换成关卡内容指定的那一份，成功返回 true。
+##
+## 直接 instantiate 传进来的 PackedScene，而不是按路径再 load 一次：
+## 路径只在 resource_path 为空时用来报错，多一次 load 反而会掩盖「资源已加载但路径被改」。
 ##
 ## 命名保持「航路」不变：一是与 P1 各关卡场景一致，二是将来若有别人按
 ## `$Battlefield/航路` 取节点（P1 的 local_runner 就是这么取的），换个名字就断了。
 ## 名字撞车不存在——旧的先 remove_child + queue_free，新的才 add_child。
-func _replace_track(path: String) -> bool:
-	if path == "":
-		push_error("BattleRunner: 关卡表里这一站没有写 track 路径")
+func _replace_track(packed: Variant) -> bool:
+	var scene := packed as PackedScene
+	if scene == null:
+		push_error("BattleRunner: 关卡内容里没有可实例化的航路场景（P1 可能改了字段名）")
 		return false
-	if not ResourceLoader.exists(path):
-		push_error("BattleRunner: 航路场景不存在 %s（P1 可能改名了）" % path)
-		return false
-	var packed := load(path) as PackedScene
-	if packed == null:
-		push_error("BattleRunner: %s 不是 PackedScene，换不了航路" % path)
-		return false
-	var fresh := packed.instantiate()
+	var fresh := scene.instantiate()
 	if not fresh is BattleTrack:
-		push_error("BattleRunner: %s 的根节点不是 BattleTrack，换不了航路" % path)
+		push_error("BattleRunner: 航路场景 %s 的根节点不是 BattleTrack，换不了航路" % scene.resource_path)
 		fresh.queue_free()
 		return false
 
@@ -263,20 +296,19 @@ func _replace_track(path: String) -> bool:
 	return true
 
 
-## 战场的位移与缩放。P1 每张图的原点、尺寸都不同，全在关卡表里照抄，
-## 不在这里自己算——缩放会改变「一格多少像素」，进而影响悬停吸附与高亮框。
+## 战场的位移与缩放。P1 每张图的原点、尺寸都不同，全在 LevelContent 里，
+## 这里照抄 Transform2D，不自己算——缩放会改变「一格多少像素」，
+## 进而影响悬停吸附半径与高亮框的屏幕尺寸（见 _snap_slot 与 _show_slot）。
 func _apply_field_transform(level: Dictionary) -> void:
-	var pos: Vector2 = level.get("field_position", battlefield.position)
-	var scale_value: float = float(level.get("field_scale", battlefield.scale.x))
-	battlefield.position = pos
-	battlefield.scale = Vector2(scale_value, scale_value)
+	var transform: Transform2D = level.get("transform", battlefield.transform)
+	battlefield.transform = transform
 
 
-## 把场景里那三个「基地N」挪到关卡表给的位置上。
+## 把场景里那三个「基地N」挪到关卡内容给的位置上。
 ##
 ## 基地是场景里的固定节点（不是每关新建），因为 base.gd 的 health / on_lost
 ## 都由装配器在 _ready() 里注入，新建一个反而要重复注入一遍。
-## 数量对不上时按少的来并警告：宁可基地少一个能打，也不要因为表里多写一个而崩。
+## 数量对不上时按少的来并警告：宁可基地少一个能打，也不要因为内容里多写一个而崩。
 func _place_bases(level: Dictionary) -> void:
 	var spots: Array = level.get("bases", [])
 	var in_scene := 0
@@ -284,7 +316,7 @@ func _place_bases(level: Dictionary) -> void:
 		if battlefield.get_node_or_null("基地%d" % id) != null:
 			in_scene += 1
 	if spots.size() != in_scene:
-		push_warning("BattleRunner: 关卡表写了 %d 个基地，场景里有 %d 个，按少的来" % [spots.size(), in_scene])
+		push_warning("BattleRunner: 关卡内容写了 %d 个基地，场景里有 %d 个，按少的来" % [spots.size(), in_scene])
 	for index in range(mini(spots.size(), in_scene)):
 		var node := battlefield.get_node_or_null("基地%d" % (index + 1)) as BattleBase
 		if node == null:
@@ -292,24 +324,22 @@ func _place_bases(level: Dictionary) -> void:
 		node.position = spots[index]
 
 
-## 关卡表里这一站的波次。表没写、或文件缺失时退回 @export 的兜底波次。
+## 关卡内容里的波次，直接交 WaveDirector。
+##
+## 不再按路径 load：LevelContent 返回的就是 Array[WaveData]（它从模板场景的
+## wave_resources 里读出来的），再绕一遍路径只会多一次可能失败的加载。
+## 空数组时退回 @export 的兜底波次——否则 director 会「一开打就胜利」。
 func _waves_of(level: Dictionary) -> Array[WaveData]:
-	var paths: Array = level.get("waves", [])
 	var result: Array[WaveData] = []
-	for path in paths:
-		var text := String(path)
-		if not ResourceLoader.exists(text):
-			push_error("BattleRunner: 波次文件不存在 %s，这一波会被跳过" % text)
-			continue
-		var wave := load(text) as WaveData
+	var given: Array = level.get("waves", [])
+	for item in given:
+		var wave := item as WaveData
 		if wave == null:
-			push_error("BattleRunner: %s 不是 WaveData" % text)
+			push_warning("BattleRunner: 关卡内容里有一个波次不是 WaveData，已跳过")
 			continue
 		result.append(wave)
 	if result.is_empty():
-		if not paths.is_empty():
-			push_error("BattleRunner: 关卡表里这一站的波次全部加载失败，退回场景默认波次")
-		# 退回 @export：这样即使关卡表坏了，战斗也不会「一开打就胜利」。
+		push_error("BattleRunner: 本关没有可用波次，退回场景默认波次（否则会一开打就胜利）")
 		return wave_resources.duplicate()
 	return result
 
