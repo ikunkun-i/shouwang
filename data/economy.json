@@ -52,7 +52,11 @@
     "round_to": 5,
     "min_reward": 20,
     "max_reward": 200,
-    "_status": "2026-12-03 主策划：击杀费用按敌人强度，不写死。当前公式算出 A 50 / B 45 / C 65；改敌人血量或特殊能力后奖励自动跟着变，不用改表"
+    "overrides": {
+      "Boss": 200,
+      "_note": "Boss 固定 200（公式上限）；其余敌人仍走自动公式"
+    },
+    "_status": "2026-12-03 主策划：击杀费用按敌人强度，不写死。当前公式算出 A 50 / B 45 / C 65；Boss 固定 200；改敌人血量或特殊能力后奖励自动跟着变，不用改表"
   },
 
   "tokens": {
@@ -103,16 +107,20 @@
       "planning_duration": 100.0
     }
   ],
-  "_boss_station_draft": {
+  "_boss_station": {
     "station_index": 3,
-    "level": "I-1-5",
-    "base_count": 3,
-    "base_points": 9,
-    "_status": "占位草稿：L4 已砍、保留 L5 Boss。等 P1/策划给基地数、每基地点数与波次后，把这一条移进 stations，并把 total_stations 从 3 改成 4；代码不需要改"
+    "level": "I-1-4",
+    "base_count": 1,
+    "base_points": 3,
+    "fee_basis_bases": 3,
+    "boss_enemy_id": "Boss",
+    "boss_reward": 200,
+    "_status": "P1 2026-12-05 交付：I-1-4 单物理基地、1 个基地 3 点。产费仍按 3 座基地的总量计算——P2 的 passive_income 是全局的（15/4s、每关 ≤20 次），不乘基地数。P3 接 encounter_type=boss 后，把这一条移进 stations（total_stations 自动变 4）"
   },
   "_stations_note": "P1 2026-12-05 交接：三关各有 3 个基地；每基地 3 点，本关总点数 9。base_points 必须等于 3 × base_count，EconomyConfig 会校验",
   "_planning_note": "planning_kills 按 P1 three_level_wave_contract 的真实波次（24/27/33）；duration 是经济侧假设，只给模拟用"
 }
+
 
 
 
