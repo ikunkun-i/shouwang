@@ -48,3 +48,7 @@ level4_playthrough_test：无防御失败，以及合法范围C塔密集补防�
 原14塔阵地持续补原位仍可能失败；隐身残兵不能被单独锁定，不能宣称初始阵地无人值守必胜。
 level4_visual_check：实际OpenGL窗口导出准备与二阶段截图；二阶段截图由测试触发阈值，非自然通关截图。
 前三关content_contract/base_points/target_lifetime/combat/placement/scenario/level2/level3/art_equivalence/content_preview回归通过。
+
+合并前已同步 main 的 P2 PR #16/#17/#18：三关11波JSON和经济地图数量已由P2补齐。
+P2新增 index_level5.json/Boss关数据模板仍称L5；本次用户明确要求Boss为Level4（station_index=3），
+请P2将预置关号与此配置对齐。本次不改P2的占位数据，正式流程仍不能直接启用Boss经济。
