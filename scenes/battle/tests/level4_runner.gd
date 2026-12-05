@@ -37,6 +37,7 @@ func _ready() -> void:
 		for spec in track.fixture_specs():
 			assert(build.place_fixture(spec.point,TowerData.make(spec.kind))!=null)
 	view.battle = self
+	view.prepare()
 	DisplayServer.window_set_title("守望 / Level4 / 最后撤离点 · P1验收")
 
 func start() -> void:
@@ -81,7 +82,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_tree().current_scene = replacement
 				queue_free()
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and not director.finished:
-		var point: Vector2 = view.unproject(event.position)
+		var point: Vector2 = view.pick_point(event.position)
 		for tower in build.live_towers():
 			if tower.position.distance_to(point)<=BattleTrack.SNAP_TOLERANCE:
 				# 移除测试预放单位，不冒充正式拆售、不退款、不发tower_sold。
@@ -90,7 +91,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				break
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not director.finished:
 		# 显示投影先求逆，再用原12单位容差；不把屏幕距离当战斗距离。
-		var point: Vector2 = view.unproject(event.position)
+		var point: Vector2 = view.pick_point(event.position)
 		var reason := build.placement_reason(point,TowerData.make(selected_kind))
 		if reason==&"":
 			build.place_fixture(point,TowerData.make(selected_kind))

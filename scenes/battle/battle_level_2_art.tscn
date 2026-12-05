@@ -12,8 +12,8 @@
 
 [node name="Battle" type="Node2D"]
 script = ExtResource("1")
-level_label = "I-1-2（带美术资源版）"
-art_title = "第2关 · 带美术资源版 · 月面前哨"
+level_label = "I-1-2（最新美术风格）"
+art_title = "第2关 · 最新美术风格 · 月面前哨"
 wave_resources = Array[Resource]([ExtResource("w1"), ExtResource("w2"), ExtResource("w3"), ExtResource("w4")])
 
 [node name="Battlefield" type="Node2D" parent="."]
