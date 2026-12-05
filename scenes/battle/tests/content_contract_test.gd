@@ -8,7 +8,7 @@ func check(ok: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 func run() -> void:
-	check(LevelContent.get_level(-1).is_empty() and LevelContent.get_level(3).is_empty(), "不存在的关卡不能复用第一关")
+	check(LevelContent.get_level(-1).is_empty() and LevelContent.get_level(4).is_empty(), "不存在的关卡不能复用第一关")
 	var manifest: Array[Dictionary] = []
 	for index in range(3):
 		var content := LevelContent.get_level(index)
