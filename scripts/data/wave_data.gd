@@ -13,14 +13,14 @@ func schedule() -> Array[Dictionary]:
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 	return result
 
-## 解析 P2 wave/v1。返回错误而非默默把未知路径塞到 route 0；不修改原 JSON。
+## 解析 P2 wave/v1 与 wave/v2。返回错误而非默默把未知路径塞到 route 0；不修改原 JSON。
 ## 顶层 path_id 是组默认值，spawn 可覆盖 path_id 和 route_variant。
 static func parse_document(document: Dictionary, paths: Dictionary, route_track: BattleTrack) -> Dictionary:
 	var errors: Array[String] = []
 	var wave := WaveData.new()
 	var spawns: Variant = document.get("spawns")
-	if document.get("_schema", "") != "wave/v1" or not spawns is Array or spawns.is_empty():
-		return {"wave": null, "errors": ["需要 wave/v1 和非空 spawns"]}
+	if document.get("_schema", "") not in ["wave/v1", "wave/v2"] or not spawns is Array or spawns.is_empty():
+		return {"wave": null, "errors": ["需要 wave/v1 或 wave/v2 和非空 spawns"]}
 	var delay: Variant = document.get("delay_after_wave", 4.0)
 	if not (delay is int or delay is float) or not is_finite(float(delay)) or float(delay) < 0:
 		return {"wave": null, "errors": ["delay_after_wave 必须是非负有限数值"]}

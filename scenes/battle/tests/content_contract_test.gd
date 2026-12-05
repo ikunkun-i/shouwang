@@ -33,9 +33,16 @@ func run() -> void:
 		bad.spawns[0].count = 1.5
 		check(WaveData.parse_document(bad, content.paths, track).wave == null, "拒绝非整数数量")
 		if index == 0:
-			var current: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/waves/wave_01.json"))
-			var parsed := WaveData.parse_document(current, content.paths, track)
-			check(parsed.errors.is_empty() and parsed.wave.schedule().size() == 9, "兼容现有 P2 顶层 path_id JSON")
+			# P2 PR #13 已将第一关三波升级成 v2；逐波对齐，而非绑定旧占位数量。
+			for wave_index in range(3):
+				var current: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/waves/wave_%02d.json" % (wave_index + 1)))
+				var parsed := WaveData.parse_document(current, content.paths, track)
+				check(parsed.errors.is_empty(), "兼容 P2 v2 波次")
+				if parsed.wave != null:
+					check(parsed.wave.schedule() == content.waves[wave_index].schedule(), "P2 三波与 P1 投放一致")
+			var legacy := {"_schema": "wave/v1", "path_id": "path_2", "spawns": [{"enemy_id": "A", "count": 2, "interval": 1.0}]}
+			var legacy_result := WaveData.parse_document(legacy, content.paths, track)
+			check(legacy_result.errors.is_empty() and legacy_result.wave.schedule()[0].route == 1, "继续兼容 v1 顶层 path_id")
 		manifest.append({"station_index": index, "base_count": content.base_positions.size(), "paths": content.paths, "waves": documents})
 		track.queue_free()
 		await process_frame
