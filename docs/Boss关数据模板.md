@@ -1,7 +1,7 @@
-# Boss 关（L5）数据模板 —— 给 P1 / 策划填
+# Boss 关（I-1-4，station_index=3）数据模板
 
 > 背景：L4 已砍，保留 L5「海盗头子」。当前 `economy.json` 是 3 关；Boss 关作为**第 4 关（station_index = 3）**接进去。
-> 下面每一项填好后，P2 只需要改 `data/` 和 `total_stations`，代码已经预留：挑战面板会读 `index_level5.json`，波次校验按 stations 数量自动扩。
+> 下面每一项填好后，P2 只需要改 `data/` 和 `total_stations`，代码已经预留：挑战面板会读 `index_level4.json`，波次校验按 stations 数量自动扩。
 > 填完把本文件删掉或改成正式说明即可。
 
 ## 1. 关卡
@@ -39,7 +39,7 @@
 - Boss 在第几波出现、是否单独一波；
 - 波与波之间的等待时间（默认 4 秒）。
 
-P2 收到后放到 `data/waves/level5_wave_XX.json`，并把 `index_level5.json` 的 `waves` 与 `total_waves` 填上。
+P2 收到后放到 `data/waves/level5_wave_XX.json`，并把 `index_level4.json` 的 `waves` 与 `total_waves` 填上。
 
 ## 3. Boss 本体（`data/enemies/enemies.json` 加一条）
 
@@ -84,4 +84,6 @@ P2 收到后放到 `data/waves/level5_wave_XX.json`，并把 `index_level5.json`
 - Boss 撞基地后该基地消失，总点数扣剩余点数；
 - 清完波次/击败 Boss 后结算，代币 = 本关剩余点数；
 - 通关后不再进入第 5 关（`total_stations = 4`）。
+
+
 

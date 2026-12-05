@@ -228,7 +228,7 @@ threat = 1 + stealth?0.3 + (attack_radius>1)?0.2 + (不可阻挡且可索敌?0.1
 
 ## 11. 仍待确认（跨域）
 
-1. **Boss / L5**：L4 已砍，保留 L5「海盗头子」作为第 4 关（station_index=3）。需要 P1/策划给：基地数、每基地点数、波次构成、Boss 面板与摧毁规则。模板见 `docs/Boss关数据模板.md`；数据到了只需把 `economy.json` 的 `_boss_station_draft` 移进 `stations`、`total_stations` 改 4、补 `index_level5.json` 的波次。
+1. **Boss / L5**：L4 已砍，保留 L5「海盗头子」作为第 4 关（station_index=3）。需要 P1/策划给：基地数、每基地点数、波次构成、Boss 面板与摧毁规则。模板见 `docs/Boss关数据模板.md`；数据到了只需把 `economy.json` 的 `_boss_station_draft` 移进 `stations`、`total_stations` 改 4、补 `index_level4.json` 的波次。
 2. **「跳过」**：手稿只说三套牌组，没提跳过；当前保留（只给 A、不带牌），需要确认是否删除。
 3. **P1 侧**：塔体强化的生命值/攻速要接 `Shop.get_tower_upgrade_multipliers()`；`base_lost` 改为「普通敌人扣 1 点」；多基地时每个基地各自 3 点、由 P1 记录各基地剩余并按 `base_destroyed` 上报。
 4. **P3 侧**：挑战面板改读 `Shop.get_challenge_info()`（下一波敌人构成）；HUD 多基地显示；商店升级从 2 项变 1 项。
@@ -242,6 +242,7 @@ godot --headless --path . res://.tmp/smoke.tscn
 # 三关数值模拟（费用/代币曲线 + 防膨胀不变量）
 godot --headless --path . res://.tmp/econ_sim.tscn
 ```
+
 
 
 
