@@ -1,0 +1,19 @@
+{
+  "_schema": "wave_index/v2",
+  "_source": "P1 three_level_wave_contract.json（2026-12-05）",
+  "_note": "本关波次总数与顺序；HUD「共 Y 波」与挑战面板读这里",
+  "level": 3,
+  "station_index": 2,
+  "total_waves": 4,
+  "waves": [
+    "level3_wave_01.json",
+    "level3_wave_02.json",
+    "level3_wave_03.json",
+    "level3_wave_04.json"
+  ],
+  "paths": {
+    "path_1": 0,
+    "path_2": 1,
+    "path_3": 2
+  }
+}

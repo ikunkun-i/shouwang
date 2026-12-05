@@ -281,7 +281,7 @@ Shop.get_panel_state()          # 商店面板一次刷新全都要：# 一个�
 | `scripts/cards/card_db.gd` | 牌库、起始牌组、技能牌合法性预检与请求；另给 P3 的 `get_start_deck_options()` / `get_hand_view()` / `get_card_view()` | 通过 |
 | `scripts/cards/skill_effects.gd` | 六张技能牌的数值算法：`apply_tower_skill()`（A 100→130、C 特殊 350→455、间隔减半、范围 3 格宽 / 4×4）、`repair_plan()`（28 跳 700 点）、`slow_multiplier()`、`poison_profile()`、`area_offsets()`、`combine_multiplier()`（同类取更强不叠乘） | 通过 |
 | `data/economy.json`、`data/cards/cards.json`、`data/shop/shop.json`、`data/start_decks/index.json` | 数值 v2：结算 60+2.0/点、产费 15/4s 上限 20 次、退款 50% 且不超原扣费、资源硬上限、涨价封顶 1.75 | 通过 |
-| `scripts/economy/economy_config.gd` | 启动时的配置校验层（必填字段、类型、比例范围、档位递增、卡牌/塔型/牌组交叉引用、波次文件），并注入费用/代币上限 | 通过，0 错误 2 警告（缺 wave_02/03） |
+| `scripts/economy/economy_config.gd` | 启动时的配置校验层（必填字段、类型、比例范围、档位递增、卡牌/塔型/牌组交叉引用、三关波次文件），并注入费用/代币上限 | 通过，0 错误 0 警告 |
 | `scripts/economy/build_economy_bridge.gd` | P1 `BuildSystem.debit/refund` 的适配器：扣费、退款幂等、退款不超过累计扣费、未知塔型拒绝 | 通过（7 条断言） |
 | `scripts/economy/combat_facts_bridge.gd` | P1 `CombatEvents.forward_fact` 的适配器：击杀按敌人类型查奖励、塔/基地/波次/胜负转正式信号 | 通过（7 条断言） |
 | `scripts/economy/kill_reward.gd` | 击杀奖励按敌人面板自动计算（血量/威胁系数可配，支持手填覆盖） | 通过（6 条断言） |
@@ -303,15 +303,15 @@ Shop.get_panel_state()          # 商店面板一次刷新全都要：# 一个�
 | 每小关初始费用 | `fee/initial_fee` | 100 | 已定稿 |
 | 基地产费节奏与上限 | `fee/passive_income` | 15 / 4s，每关 ≤20 次 | 已定稿 |
 | 代币结算公式 | `settlement` | 剩余基地点数 ×1（每基地 3 点，1 点 = 1 代币） | 已定稿（2026-12-03） |
-| 各关基地点数与基地数量 | `stations` | 每基地 3 点，本关合计 3/3/6/6/6，基地数 1→2 | 已定稿（2026-12-03） |
+| 各关基地点数与基地数量 | `stations` | P1 三关均为 3 个基地、每基地 3 点，本关合计 9；三关都是 9 | 已定稿（2026-12-05 与 P1 交接对齐） |
 | 塔牌售价 | `cards.json` | A3 / B2 / C5 代币 | 已定稿（2026-12-03 重定价） |
 | 塔牌作用 | `Cards.consume_tower_card()` / `BuildEconomyBridge.debit_with_card()` | 解锁对应塔型 + 一次免费建造；消耗牌不扣费用、解锁保留；A 基础塔恒解锁 | 已定稿（2026-12-03 方案 C） |
 | 两档升级的具体增益与价格 | `shop.json > upgrades` | 塔攻击/生命/攻速 +10% / +30%，3 / 7 代币 | 已定稿（2026-12-03 手稿） |
 | 重置商店价格与次数 | `shop.json > reroll` | 1 起、每次 +1、每关 ≤3 次 | 已定稿 |
 | 第二关起涨价曲线 | `shop.json > price_inflation` | 不涨价（step=0） | 已定稿（2026-12-03 手稿） |
 | 起始牌组卡表 | `data/start_decks/index.json` | 三选一，每套 3 张：塔组 A/B/C、技能组 3 技能、混合组 A+C+修理；A 基础恒解锁，B/C 由牌组或商店塔牌解锁 | 已定稿（2026-12-03 方案 C） |
-| 每关击杀数与时长（模拟用） | `stations.planning_*` | 18/24/33/44/60，75–115 秒 | 待 P1 波次文件复核（跨域依赖，非经济数值未定） |
-| 挑战内容 | `Shop.get_challenge_info()` | 免费查看下一波敌人构成（读 data/waves） | 已定稿（2026-12-03） |
+| 每关击杀数与时长（模拟用） | `stations.planning_*` | 24/27/33，75/90/100 秒 | 击杀数已按 P1 three_level_wave_contract 复核 |
+| 挑战内容 | `Shop.get_challenge_info()` | 免费查看下一关敌人构成（按 station_index+1 选 index/index_level2/index_level3） | 已定稿（2026-12-05） |
 | D6 降级开关 | `shop.json > features` | 挑战、重置都可关 | 已就绪 |
 | 加攻击范围的持续时间与 4×4 方阵偏移 | `cards.json` | 25 秒，居中 | 仍待主策划（战斗口径） |
 | 毒气是否敌我同伤、是否保留 | `cards.json` | 按策划案：同伤、保留 | 仍待主策划（战斗口径） |
@@ -391,6 +391,7 @@ GameState.tokens                # 当前总代币
 2. 有没有把数值**写死在代码里**（应该在 `data/`）？
 3. 有没有**跨轨**（用代币补费用、用费用买牌）？
 4. 有没有**改已冻结的信号名或字段名**？
+
 
 
 

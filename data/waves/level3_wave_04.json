@@ -1,0 +1,60 @@
+{
+  "_schema": "wave/v2",
+  "_source": "P1 three_level_wave_contract.json（2026-12-05 交接，真实路径/分支导出）",
+  "_owner": "结构由 P1 读，数值由 P2（星辰）填",
+  "level": 3,
+  "station_index": 2,
+  "wave_index": 4,
+  "delay_after_wave": 4.0,
+  "spawns": [
+    {
+      "enemy_id": "A",
+      "count": 2,
+      "interval": 2.5,
+      "start_delay": 0.0,
+      "path_id": "path_1",
+      "route_variant": "lower"
+    },
+    {
+      "enemy_id": "B",
+      "count": 1,
+      "interval": 2.5,
+      "start_delay": 5.0,
+      "path_id": "path_1",
+      "route_variant": "lower"
+    },
+    {
+      "enemy_id": "A",
+      "count": 2,
+      "interval": 2.5,
+      "start_delay": 1.0,
+      "path_id": "path_2",
+      "route_variant": "outer"
+    },
+    {
+      "enemy_id": "B",
+      "count": 1,
+      "interval": 2.5,
+      "start_delay": 6.0,
+      "path_id": "path_2",
+      "route_variant": "outer"
+    },
+    {
+      "enemy_id": "A",
+      "count": 2,
+      "interval": 2.5,
+      "start_delay": 2.0,
+      "path_id": "path_3",
+      "route_variant": "right"
+    },
+    {
+      "enemy_id": "B",
+      "count": 1,
+      "interval": 2.5,
+      "start_delay": 7.0,
+      "path_id": "path_3",
+      "route_variant": "right"
+    }
+  ],
+  "_note": "route_variant 为空表示默认分支；path_id → route 映射见 index*.json"
+}
