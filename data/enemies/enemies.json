@@ -51,6 +51,23 @@
         "type": "stealth",
         "_note": "不可被正常索敌，但可被范围伤害波及；不可被阻挡"
       }
+    },
+    {
+      "id": "Boss",
+      "name": "海盗头领",
+      "attack": 100,
+      "hp": 10000,
+      "attack_interval": 1.5,
+      "attack_radius": 1,
+      "move_speed": 0.4,
+      "reward_fee": 0,
+      "can_be_targeted": true,
+      "can_be_blocked": false,
+      "facing_block_immune": true,
+      "special": {
+        "type": "boss",
+        "_note": "I-1-4 最终 Boss；不可阻挡；击杀奖励固定 200（economy.json kill_reward.overrides）"
+      }
     }
   ]
 }

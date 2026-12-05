@@ -1,0 +1,13 @@
+{
+  "_schema": "wave_index/v2",
+  "_status": "Boss 关（I-1-4）：BossDirector 不使用普通波次，waves 保持空；等 P3 接 encounter_type=boss 后启用",
+  "level": 4,
+  "station_index": 3,
+  "total_waves": 0,
+  "waves": [],
+  "paths": {
+    "path_1": 0,
+    "path_2": 1,
+    "path_3": 2
+  }
+}

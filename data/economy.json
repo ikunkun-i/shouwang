@@ -61,9 +61,11 @@
   },
 
   "base_points_per_base": 3,
-  "base_lost_deduction": 3,
-  "_base_points_note": "主策划 2026-12-03 口径：每个基地固定 3 代币点数；普通敌人（除 Boss）造成 1 点伤害即扣 1 点；Boss 直接摧毁基地。本关总点数 = 3 × 本关基地数",
-  "_base_lost_deduction_note": "当前 P1 只在基地被打空时发一次 base_lost，所以一次扣光该基地的 3 点；等 P1 改成「每漏一个普通敌人发一次、扣 1 点」后，把这里改成 1",
+  "base_lost_deduction": 1,
+  "legacy_base_lost_deduction": 3,
+  "_legacy_note": "兼容默认 100 血基地：正式战斗未调 configure_points 时，base_lost 只在基地打空时发一次，按 3 点扣；P3 接 points_mode 后自动走 1",
+  "_base_points_note": "主策划 2026-12-03 口径：每个基地固定 3 代币点数；普通敌人（除 Boss）造成 1 点伤害即扣 1 点；Boss 直接摧毁基地。三关各 3 基地共 9 点；I-1-4 Boss 关 1 个物理基地共 3 点，但产费仍按 3 座基地的总量",
+  "_base_lost_deduction_note": "P1 的 points_mode 已改为每漏一个普通敌人发一次 base_lost（P3 的 battle_runner 调 configure_points）；每漏一个扣 1 点。若回到默认 100 血模式，这里要改回 3",
 
   "settlement": {
     "clear_base_bonus": 0,
@@ -111,6 +113,9 @@
   "_stations_note": "P1 2026-12-05 交接：三关各有 3 个基地；每基地 3 点，本关总点数 9。base_points 必须等于 3 × base_count，EconomyConfig 会校验",
   "_planning_note": "planning_kills 按 P1 three_level_wave_contract 的真实波次（24/27/33）；duration 是经济侧假设，只给模拟用"
 }
+
+
+
 
 
 
