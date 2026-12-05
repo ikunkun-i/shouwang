@@ -7,7 +7,7 @@
 
 [node name="Battle" type="Node2D"]
 script = ExtResource("1")
-level_label = "I-1-1（带美术资源版）"
+level_label = "I-1-1（最新美术风格）"
 
 [node name="Battlefield" type="Node2D" parent="."]
 position = Vector2(230, 365)
