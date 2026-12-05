@@ -10,7 +10,7 @@
     "initial_fee": 100,
     "_initial_fee_status": "推导值：够开 1 座 A 塔（100）或 1 座 B 塔（75）再留 25 机动，保证首波前必须做一次建造决策",
     "max_fee": 9999,
-    "_max_fee_status": "安全上限：远高于任何一关的现实产出（第 5 关约 3400），只用于防溢出与防异常刷费",
+    "_max_fee_status": "安全上限：远高于任何一关的现实产出（三关最高约 2100；Boss 关接入后复核），只用于防溢出与防异常刷费",
     "kill_reward_default": 50,
     "_kill_reward_source": "兜底值：查不到敌人类型或类型配置缺失时用 50。实际奖励由 kill_reward 的公式按敌人面板自动算（2026-12-03 主策划：击杀所得按敌人强度决定）",
     "kill_reward_dedupe": true,
@@ -111,6 +111,7 @@
   "_stations_note": "P1 2026-12-05 交接：三关各有 3 个基地；每基地 3 点，本关总点数 9。base_points 必须等于 3 × base_count，EconomyConfig 会校验",
   "_planning_note": "planning_kills 按 P1 three_level_wave_contract 的真实波次（24/27/33）；duration 是经济侧假设，只给模拟用"
 }
+
 
 
 
