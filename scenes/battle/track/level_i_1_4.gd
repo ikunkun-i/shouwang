@@ -18,8 +18,7 @@ func _ready() -> void:
 			var point: Vector2 = cell+side*CELL
 			if not road.has(point) and point.distance_to(Vector2(60,120))>60 and grid_bounds.has_point(point) and not slots.has(point):
 				slots.append(point)
-	# 沿路凹角点阵；屏蔽不符合锁定择向口径的候选，避免显示无法建造的塔位。
-	slots = slots.filter(func(p: Vector2) -> bool: return choose_facing(p)!=Vector2.ZERO)
+	# 保留道路外凹角塔位供范围塔使用；战塔仍由BuildSystem校验直线射向。
 	for i in range(slots.size()):
 		var marker := Marker2D.new()
 		marker.name = "塔位%d" % (i+1)
@@ -41,5 +40,5 @@ func fixture_specs() -> Array[Dictionary]:
 	# 测试塔也必须位于道路外；不再把路面测试点加入正式slots。
 	var result: Array[Dictionary] = []
 	for i in range(slots.size()):
-		if i%3==0: result.append({"kind":"C" if i%2==0 else "A","point":slots[i]})
+		if i%3==0: result.append({"kind":"C" if i%2==0 or choose_facing(slots[i])==Vector2.ZERO else "A","point":slots[i]})
 	return result

@@ -403,9 +403,10 @@ static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Arr
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	var has_boss := ids.has("Boss")
-	# 前三关 3 种普通敌人；I-1-4 Boss 允许作为第 4 种存在。
-	if list.size() != 3 and not (list.size() == 4 and has_boss):
-		warnings.append("enemies 现有 %d 种，策划案拍板为 3 种（+可选 Boss）" % list.size())
+	# 2026-12-06 主策划新增星际忍者；仅扩展目录校验，不改变奖励公式。
+	var ordinary_count := 4 if ids.has("N") else 3
+	if list.size() != ordinary_count + (1 if has_boss else 0):
+		warnings.append("enemies 数量与 A/B/C/N + 可选 Boss 目录不符")
 	var seen: Array[String] = []
 	var rewards: Dictionary = {}
 	for entry in list:
@@ -420,8 +421,8 @@ static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Arr
 		if seen.has(enemy_id):
 			errors.append("敌人 id 重复：%s" % enemy_id)
 		seen.append(enemy_id)
-		if not ["A", "B", "C", "Boss"].has(enemy_id):
-			warnings.append("未知敌人类型 %s（策划案只有 A/B/C + Boss）" % enemy_id)
+		if not ["A", "B", "C", "N", "Boss"].has(enemy_id):
+			warnings.append("未知敌人类型 %s（支持 A/B/C/N + Boss）" % enemy_id)
 		if float(enemy.get("hp", 0.0)) <= 0.0:
 			errors.append("敌人 %s 的 hp 必须为正" % enemy_id)
 

@@ -1,12 +1,13 @@
 class_name EnemyData
 extends Resource
-@export_enum("A", "B", "C") var kind: String = "A"
+@export_enum("A", "B", "C", "N") var kind: String = "A"
+@export var display_name := ""
 @export var attack: float = 0.0
 @export var max_health: float = 0.0
 @export var attack_interval: float = 1.0
 @export var attack_radius: float = 30.0
 @export var speed: float = 30.0
-# 正式三类敌人没有护甲；仅保留P1旧接口测试字段，默认始终为0。
+# 正式普通敌人没有护甲；仅保留P1旧接口测试字段，默认始终为0。
 @export var armor: float = 0.0
 @export var invisible: bool = false
 @export var ignores_blocking: bool = false
@@ -17,6 +18,7 @@ static func make(type: String) -> EnemyData:
 		return null
 	var data := EnemyData.new()
 	data.kind = type
+	data.display_name = String(row.get("name",type))
 	data.attack = float(row.attack)
 	data.max_health = float(row.hp)
 	data.attack_interval = float(row.attack_interval)

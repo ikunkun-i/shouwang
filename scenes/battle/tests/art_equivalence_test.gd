@@ -31,7 +31,7 @@ func compare_pair(pair: Array) -> void:
 			verify(original.build.placement_reason(slot,TowerData.make("B"))==art.build.placement_reason(slot,TowerData.make("B")),"建造合法性一致")
 		for battle in battles: battle.director.start()
 		var steps := 0
-		while not original.director.finished and steps<36000:
+		while not original.director.finished and steps<90000:
 			for battle in battles:
 				for tower in battle.build.live_towers().duplicate(): tower._physics_process(1.0/60.0)
 				for enemy in battle.director.live_enemies().duplicate():

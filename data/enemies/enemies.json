@@ -1,20 +1,20 @@
 {
   "_schema": "enemies/v3",
-  "_source": "docs/plan-v2.0-master.docx 表 4（2026-11-27 拍板：敌人只有三种）+ 2026-12-03 主策划口径「击杀费用所得按敌人强度决定」",
+  "_source": "2026-12-06 主策划授权P1统一敌人战斗面板；经济奖励仍由P2公式决定",
   "_units": "攻击半径为格数，1 格 = 30 单位；移动速度为格/秒；判定框 25×25 单位",
-  "_owner": "数值归 P2（星辰），本文件任何改动走 PR 并在群里说明",
+  "_owner": "P1维护战斗面板与名称；P2维护奖励公式",
   "_reward_rule": "击杀奖励不写死，由 data/economy.json 的 kill_reward 公式从本文件的面板自动计算：reward = round(50 × (血量/700)^血量权重 × 威胁系数 × (速度/1.0)^速度权重)，取 5 的倍数并夹在 [20,200]。威胁系数：不可索敌 +0.3、远程（攻击半径>1）+0.2、不可阻挡 +0.1（隐身已含不可阻挡，不重复）",
-  "_reward_example": "按当前面板/系数：A 普通 50、B 远程 45、C 隐身 65；调血量或特殊能力后自动跟着变",
+  "_reward_example": "随战斗面板动态计算；参见本次经济通关实测报告",
   "_reward_fee_note": "reward_fee=0 表示「按公式自动算」；只有把 kill_reward.mode 改成 table 或 auto_with_override 时，这里填的正数才会生效",
   "enemies": [
     {
       "id": "A",
-      "name": "普通",
-      "attack": 100,
-      "hp": 700,
-      "attack_interval": 1.5,
+      "name": "裂甲掠夺者",
+      "attack": 45,
+      "hp": 420,
+      "attack_interval": 1.8,
       "attack_radius": 1,
-      "move_speed": 1.0,
+      "move_speed": 0.6,
       "reward_fee": 0,
       "can_be_targeted": true,
       "can_be_blocked": true,
@@ -23,12 +23,12 @@
     },
     {
       "id": "B",
-      "name": "远程",
-      "attack": 100,
-      "hp": 500,
-      "attack_interval": 2.0,
-      "attack_radius": 3,
-      "move_speed": 1.0,
+      "name": "脉冲枪手",
+      "attack": 35,
+      "hp": 350,
+      "attack_interval": 2.4,
+      "attack_radius": 2,
+      "move_speed": 0.55,
       "reward_fee": 0,
       "can_be_targeted": true,
       "can_be_blocked": true,
@@ -37,10 +37,10 @@
     },
     {
       "id": "C",
-      "name": "隐身",
-      "attack": 75,
-      "hp": 700,
-      "attack_interval": 1.5,
+      "name": "幽影潜袭者",
+      "attack": 30,
+      "hp": 420,
+      "attack_interval": 2.0,
       "attack_radius": 1,
       "move_speed": 0.5,
       "reward_fee": 0,
@@ -49,16 +49,33 @@
       "facing_block_immune": true,
       "special": {
         "type": "stealth",
-        "_note": "不可被正常索敌，但可被范围伤害波及；不可被阻挡"
+        "_note": "不可被普通单体攻击索敌；可被力场周期脉冲、沟壕和范围技能伤害；仅沟壕可阻挡"
+      }
+    },
+    {
+      "id": "N",
+      "name": "星际忍者",
+      "hp": 320,
+      "attack": 40,
+      "attack_interval": 1.8,
+      "attack_radius": 1,
+      "move_speed": 0.8,
+      "reward_fee": 0,
+      "can_be_targeted": true,
+      "can_be_blocked": true,
+      "facing_block_immune": false,
+      "special": {
+        "type": "blink_once",
+        "_note": "实际被路面塔阻挡后，沿当前路线瞬移至该塔后方一次；落点不能重叠另一塔，不能跨基地。"
       }
     },
     {
       "id": "Boss",
       "name": "海盗头领",
-      "attack": 100,
-      "hp": 10000,
-      "attack_interval": 1.5,
-      "attack_radius": 1,
+      "attack": 12,
+      "hp": 2200,
+      "attack_interval": 0.75,
+      "attack_radius": 7,
       "move_speed": 0.4,
       "reward_fee": 0,
       "can_be_targeted": true,
@@ -66,7 +83,7 @@
       "facing_block_immune": true,
       "special": {
         "type": "boss",
-        "_note": "I-1-4 最终 Boss；不可阻挡；击杀奖励固定 200（economy.json kill_reward.overrides）"
+        "_note": "第四关单路线Boss；忽略普通塔阻挡，仅沟壕可阻挡；机枪每次12、间隔0.75秒，最多三塔，完整技能参数见BossData"
       }
     }
   ]

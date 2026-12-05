@@ -44,7 +44,7 @@ static func parse_document(document: Dictionary, paths: Dictionary, route_track:
 		if not paths.has(path) or not route_track.has_route(int(paths.get(path, -1)), variant):
 			errors.append("不存在的 path_id / route_variant：%s / %s" % [path, variant])
 			continue
-		if kind not in ["A", "B", "C"] or float(count_value) != floor(float(count_value)) or int(count_value) <= 0 or float(interval_value) < 0 or float(start_value) < 0:
+		if kind not in ["A", "B", "C", "N"] or float(count_value) != floor(float(count_value)) or int(count_value) <= 0 or float(interval_value) < 0 or float(start_value) < 0:
 			errors.append("敌型、数量或投放时间非法")
 			continue
 		wave.entries.append({"kind": kind, "route": int(paths[path]), "variant": variant,

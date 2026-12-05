@@ -19,12 +19,12 @@ func run() -> void:
 				check(b.view.pick_point(b.view.project(point,12)).distance_to(point)<0.01,"可见高台顶面点击准确")
 			if number==4:
 				check(not b.track.road_cells().has(point),"第四关塔位不得占用道路")
-				check(b.track.choose_facing(point)!=Vector2.ZERO,"道路外塔位仍可合法择向")
+				check(b.track.on_road(point)==false,"范围塔凹角位保持在道路外")
 		if number==4:
 			for spec in b.track.fixture_specs(): check(not b.track.road_cells().has(spec.point),"测试预放也不得堵路")
-			for point in b.track.slots.duplicate(): b.build.place_fixture(point,TowerData.make("A"))
+			for point in b.track.slots.duplicate(): b.build.place_fixture(point,TowerData.make("C"))
 			# 不执行攻击，只检查满塔位时的物理沿路通行，避免用Boss穿透能力掩盖堵路。
-			for kind in ["A","B","C"]:
+			for kind in ["A","B","C","N"]:
 				var enemy: BattleEnemy = b.director.spawn_enemy(kind,0)
 				enemy.move_along_route(b.track.route_length(0)-1)
 				check(not enemy.blocked and enemy.progress>=b.track.route_length(0)-1,"普通/远程/隐身都可走完道路")
