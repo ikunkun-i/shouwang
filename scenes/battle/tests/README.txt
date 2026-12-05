@@ -15,7 +15,7 @@ R重置预放塔与1倍速度；左键点塔查看基础范围，点空地取消
 
 改动范围
 只新增scenes/battle/、scripts/data/和P1的六个战斗脚本。
-沿用团队已有assets/font/NotoSansSC-Regular.otf，不新增字体或美术。
+测试 HUD 自绘沿用工程内置更纱黑体 SarasaGothicSC-Regular.ttf，不另加字体或美术。
 TowerData和EnemyData只读P2的data/towers/towers.json与data/enemies/enemies.json。
 测试波次位于scripts/data/test_wave_01.tres至test_wave_03.tres，未覆盖P2正式波次表。
 地图按用户草图I-1-1规范为30单位格网：右侧旗帜出怪、左侧三个菱形基地、中央宽通道、上下两排塔位；中央通道的三条路径分别到对应基地。

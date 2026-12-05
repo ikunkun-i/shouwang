@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/shop/shop_row.gd" id="1_row"]
 [ext_resource type="Script" path="res://scripts/ui/shop/price_label.gd" id="2_price"]
+[ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="font_glow"]
 
 [node name="ShopRow" type="PanelContainer"]
 custom_minimum_size = Vector2(0, 64)
@@ -32,6 +33,7 @@ layout_mode = 2
 mouse_filter = 2
 text = "项目名"
 theme_override_font_sizes/font_size = 17
+theme_override_font/font = ExtResource("font_glow")
 
 [node name="SubtitleLabel" type="Label" parent="Margin/Row/Column"]
 unique_name_in_owner = true

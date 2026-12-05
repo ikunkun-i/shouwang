@@ -77,9 +77,26 @@ func set_total_waves(total: int) -> void:
 func _refresh_all() -> void:
 	_fee_label.text = "费用 %d" % GameState.fee
 	_tokens_label.text = "代币 %d" % GameState.tokens
-	_base_label.text = "基地 %d" % GameState.base_points
+	_refresh_base()
 	_refresh_wave()
 	_refresh_station()
+
+
+## 基地点数显示成「基地 当前 / 本关总点数」。
+##
+## 为什么带分母（P2 对接单 P2-5）：接上 configure_points 之后每关是被打穿的，
+## 只写「基地 3」玩家不知道 3 是好还是快没了。GameState.base_total_points 就是本关
+## 初始总点数（三个基地 ×3 点 = 9），不用界面自己乘基地数。
+##
+## 为什么 total 为 0 时退回不带分母的写法：0 会显示成「基地 0 / 0」，
+## 那是「数据没到位」而不是「血空了」，看起来像游戏坏了。
+func _refresh_base() -> void:
+	var current := GameState.base_points
+	var total := GameState.base_total_points
+	if total > 0:
+		_base_label.text = "基地 %d / %d" % [current, total]
+	else:
+		_base_label.text = "基地 %d" % current
 
 
 ## 「第 X / Y 站」。X 从 1 起显示（GameState.station_index 从 0 起）。
@@ -133,7 +150,7 @@ func _on_wave_started(wave_index: int) -> void:
 
 func _on_base_lost(_base_id: int) -> void:
 	# 基地点数由 P1 扣、P2 写，这里只重新读一次，不自己减。
-	_base_label.text = "基地 %d" % GameState.base_points
+	_refresh_base()
 
 
 ## 进入某一小关。关号在这里刷新。
@@ -141,14 +158,15 @@ func _on_base_lost(_base_id: int) -> void:
 ## 信号参数只是发信号那一刻的快照，读状态永远比读参数可靠。
 func _on_station_started(_station_index: int, _base_points: int) -> void:
 	_refresh_station()
-	_base_label.text = "基地 %d" % GameState.base_points
+	_refresh_base()
 
 
 ## 基地点数变化（P2 的 GameState.change_base_points / begin_station 发出）。
-## 两个参数里 value 是当前值、total 是本关初始值；界面只显示当前值，
-## 但 total 让「基地 12」这种没有分母的写法将来能升级成血条，所以签名照信号留着。
-func _on_base_points_changed(value: int, _total: int) -> void:
-	_base_label.text = "基地 %d" % value
+## 两个参数里 value 是当前值、total 是本关初始值；两个都用上——
+## total 就是显示器上的分母，这样「基地 6 / 9」能自己说清掉了多少。
+func _on_base_points_changed(_value: int, _total: int) -> void:
+	# 参数只是发信号那一刻的快照，重新读一次状态再画，避免两次信号交错时画出旧值。
+	_refresh_base()
 
 
 # ---------------------------------------------------------------- 读配置

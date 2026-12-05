@@ -1,7 +1,9 @@
-[gd_resource type="Theme" load_steps=2 format=3]
+[gd_resource type="Theme" load_steps=3 format=3]
 
-[ext_resource type="FontFile" path="res://assets/font/NotoSansSC-Regular.otf" id="1_noto"]
+[ext_resource type="FontFile" uid="uid://bw5cocol4npvj" path="res://assets/font/SarasaGothicSC-Regular.ttf" id="1_sarasa"]
+[ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="2_glow"]
 
 [resource]
-default_font = ExtResource("1_noto")
+default_font = ExtResource("1_sarasa")
 default_font_size = 16
+Button/font = ExtResource("2_glow")

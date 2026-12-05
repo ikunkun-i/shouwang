@@ -58,6 +58,7 @@ const CONFIRM_TEXT := {
 @onready var _confirm_title: Label = %ConfirmTitle
 @onready var _confirm_text: Label = %ConfirmText
 @onready var _resume_button: Button = %ResumeButton
+@onready var _settings_button: Button = %SettingsButton
 @onready var _restart_button: Button = %RestartButton
 @onready var _main_menu_button: Button = %MainMenuButton
 @onready var _quit_game_button: Button = %QuitGameButton
@@ -75,6 +76,7 @@ func _ready() -> void:
 	_confirm.visible = false
 
 	_resume_button.pressed.connect(_on_resume_pressed)
+	_settings_button.pressed.connect(_on_settings_pressed)
 	_restart_button.pressed.connect(_on_restart_pressed)
 	_main_menu_button.pressed.connect(_on_main_menu_pressed)
 	_quit_game_button.pressed.connect(_on_quit_game_pressed)
@@ -89,6 +91,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 让别的界面（商店、结算）自己去响应，不会被这里悄悄吃掉。
 	if not _enabled:
 		return
+	# 设置层开着时一律不碰 ESC：那一层自己会关掉自己。
+	# 正常顺序下（设置面板是 Flow 的最后一个子节点，_unhandled_input 逆序传播）
+	# 这条 ESC 根本到不了这里；这个守卫是防止将来有人调整挂载顺序后，
+	# 一下 ESC 同时关掉设置层和暂停层——那等于玩家按一次就把游戏恢复起来了。
+	if _is_settings_open():
+		return
 	# 确认框开着时，ESC 先关确认框，而不是直接把游戏恢复起来：
 	# 玩家按 ESC 的意图多半是「我刚点错了」，不该顺手让游戏跑起来。
 	if _confirm.visible:
@@ -100,6 +108,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			open()
 	# 吃掉这次 ESC，避免战斗里别人再拿它做一件事（比如取消建塔）。
 	get_viewport().set_input_as_handled()
+
+
+## 问一下 Flow：设置面板是不是开着。
+## 拿不到 Flow（理论上不会）时按「没开」处理，宁可让暂停照旧工作。
+func _is_settings_open() -> bool:
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("is_settings_open"):
+		return false
+	return bool(flow.is_settings_open())
 
 
 ## 由 Flow 在切场景时调用：true 表示这个界面里 ESC 可以暂停。
@@ -187,6 +204,48 @@ func _play_ui_sound(id: StringName) -> void:
 
 func _on_resume_pressed() -> void:
 	close()
+
+
+## 打开设置层。这里刻意不 close() 自己：
+## 「暂停」这个状态由本面板持有，设置只是盖在上面的一层。
+## 如果先 close() 再开设置，get_tree().paused 会被置 false，玩家一关设置
+## 就发现自己已经在挨打了——这是这类「设置从暂停里进」最常见的坑。
+##
+## 但本层自己的 Overlay 要先藏起来：两层模态叠着时，下层那排按钮会从
+## 设置层的遮罩里透出来（试过把遮罩压到 0.94 还能看见「已暂停」），
+## 看着像没画完。所以打开前 hide、设置发 closed 时再 show 回。
+## 注意只藏 Overlay 不动 _is_open / get_tree().paused——暂停这个事实没变，
+## 变的只是「这一层此刻画不画」。
+##
+## 焦点传给「设置」按钮本身，关设置时由设置面板还回这里。
+func _on_settings_pressed() -> void:
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("open_settings"):
+		# 拿不到流程层时不要静默：玩家会以为「设置」按钮坏了。
+		push_error("PausePanel: Flow.open_settings 不可用，设置界面打不开")
+		return
+	var panel = flow.get_settings_panel()
+	if panel != null and panel.has_signal("closed"):
+		# 连接前先断开旧连接：本面板会被反复打开，重复 connect 会让
+		# 一次关闭触发好几次 _on_settings_closed()。
+		if panel.closed.is_connected(_on_settings_closed):
+			panel.closed.disconnect(_on_settings_closed)
+		panel.closed.connect(_on_settings_closed)
+	# 藏自己之前先把焦点交出去：此刻焦点在「设置」按钮上，
+	# 该按钮马上要被隐藏，隐藏控件持有着焦点会让键盘彻底失灵。
+	_settings_button.release_focus()
+	_overlay.visible = false
+	flow.open_settings(_settings_button)
+
+
+## 设置层关掉了，把暂停层重新画出来。
+func _on_settings_closed() -> void:
+	if not _is_open:
+		return
+	_overlay.visible = true
+	# 焦点还回「设置」——玩家刚动的就是它。
+	if is_instance_valid(_settings_button):
+		_settings_button.grab_focus()
 
 
 func _on_restart_pressed() -> void:

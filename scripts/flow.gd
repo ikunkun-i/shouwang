@@ -48,6 +48,16 @@ const BUILD_FEEDBACK_SCENE := "res://scenes/ui/build_feedback.tscn"
 ## 而 battle.tscn 归 P1、P3 不能往里加节点；同时也不新增 autoload（项目约定）。
 const AUDIO_FEEDBACK_SCRIPT := "res://scripts/ui/audio_feedback.gd"
 
+## 用户设置数据节点（音量等）。纯脚本，挂在 Flow 下，不新增 autoload（项目约定）。
+## 单独一个节点的理由：音量是「跨局、跨进程」的用户偏好，而 GameState 是对局状态、
+## 每局 reset_run() 会清零。混在一起会出现「重开一局音量被重置」。
+const SETTINGS_SCRIPT := "res://scripts/ui/settings.gd"
+
+## 设置面板。同样是全项目一份、挂在 Flow 下：
+## 它有两个入口（主菜单按钮、暂停面板按钮），两份实例时「ESC 该关哪一层」
+## 就没法在一个地方判——暂停面板无从知道主菜单那份开着没。
+const SETTINGS_PANEL_SCENE := "res://scenes/ui/panels/settings_panel.tscn"
+
 ## 界面 → 背景音乐 ID（ID 见 docs/音效需求清单.md，文件是 assets/audio/bgm/bgm_0X.ogg）。
 ##
 ## 为什么把换曲放在 goto() 里：换曲子这件事和「切到哪一屏」是一回事，
@@ -96,6 +106,12 @@ var _build_feedback = null
 ## 音效接线层实例。同样不标静态类型。
 var _audio_feedback = null
 
+## 用户设置数据节点实例。同样不标静态类型。
+var _settings = null
+
+## 设置面板实例。同样不标静态类型（open()/close()/is_open() 都是它脚本上的）。
+var _settings_panel = null
+
 
 func _ready() -> void:
 	# 只订阅「流程该拐弯了」的三个信号；其余信号归各自的 UI 自己听，
@@ -109,6 +125,11 @@ func _ready() -> void:
 	_create_pause_panel()
 	_create_build_feedback()
 	_create_audio_feedback()
+	# 设置必须在音效层之后建：它 _ready() 里要往 SFX/BGM 总线上写音量，
+	# 而两条总线是 Audio（第 3 个 autoload，早于 Flow）在 _ready 里补建的。
+	# 顺序反了会 set_bus_volume_db 报「总线上没有 SFX」。
+	_create_settings()
+	_create_settings_panel()
 	# 开局时游戏停在主菜单（run/main_scene），但那是引擎直接加载的，
 	# 没经过 goto()，所以这里补一次：否则启动后的主菜单是安静的。
 	_switch_bgm_for(current)
@@ -414,3 +435,77 @@ func continue_from_result(go_to_shop: bool) -> void:
 		goto(Screen.SHOP)
 	else:
 		restart_run()
+
+
+# ---------------------------------------------------------------- 设置
+
+
+## 把用户设置节点挂到 Flow 下。纯脚本节点，用 load(脚本).new()。
+## 用运行期 load 而不是 preload：preload 是编译期解析，脚本一旦被
+## 别的分支改名，整个 flow.gd 会连编译都过不去——而设置缺失只是「音量调不了」，
+## 不值得用整个游戏起不来去换。
+func _create_settings() -> void:
+	if not ResourceLoader.exists(SETTINGS_SCRIPT):
+		# 缺节点不阻断启动：游戏照常玩，只是音量回到默认且改不了。
+		push_error("Flow: 设置节点缺失 %s，音量将无法调整" % SETTINGS_SCRIPT)
+		return
+	var script := load(SETTINGS_SCRIPT)
+	if script == null:
+		push_error("Flow: 设置节点加载失败 %s" % SETTINGS_SCRIPT)
+		return
+	_settings = script.new()
+	if _settings == null:
+		push_error("Flow: 设置节点实例化失败 %s" % SETTINGS_SCRIPT)
+		return
+	_settings.name = "Settings"
+	add_child(_settings)
+
+
+## 把设置面板挂到 Flow 下，让它跨场景存在、且全项目只有一份。
+func _create_settings_panel() -> void:
+	if not ResourceLoader.exists(SETTINGS_PANEL_SCENE):
+		# 缺面板不阻断启动：只是主菜单的「设置」按钮点了没反应。
+		push_error("Flow: 设置面板缺失 %s，设置界面将无法打开" % SETTINGS_PANEL_SCENE)
+		return
+	var scene := load(SETTINGS_PANEL_SCENE) as PackedScene
+	if scene == null:
+		push_error("Flow: 设置面板加载失败 %s" % SETTINGS_PANEL_SCENE)
+		return
+	_settings_panel = scene.instantiate()
+	add_child(_settings_panel)
+
+
+## 取用户设置节点（音量值 / 存盘）。拿不到返回 null，调用方先判空。
+func get_settings():
+	return _settings
+
+
+## 取设置面板。给主菜单与暂停面板两个入口用。
+func get_settings_panel():
+	return _settings_panel
+
+
+## 打开设置面板。return_focus 是「关掉之后焦点回哪里」：
+## 从主菜单进就传那个按钮，从暂停面板进就传「设置」按钮。
+##
+## 两个入口都走这一个方法，而不是各自实例化一份面板：
+## 面板是 ALWAYS 的、全项目一份就够，两份会让 ESC 的优先级没法在一处判断。
+func open_settings(return_focus: Control = null) -> void:
+	if _settings_panel == null:
+		# 拿不到面板时不要说「什么都没发生」，玩家会以为按钮坏了。
+		push_error("Flow: 设置面板不可用，open_settings() 被忽略")
+		return
+	if _settings_panel.has_method("open"):
+		_settings_panel.open(return_focus)
+	else:
+		push_error("Flow: 设置面板没有 open()，无法打开设置")
+
+
+## 设置面板是不是开着。暂停面板的 ESC 守卫要问这一句：
+## 设置开着时按 ESC 该只关设置，不该顺手把游戏也恢复起来。
+func is_settings_open() -> bool:
+	if _settings_panel == null:
+		return false
+	if not _settings_panel.has_method("is_open"):
+		return false
+	return _settings_panel.is_open()

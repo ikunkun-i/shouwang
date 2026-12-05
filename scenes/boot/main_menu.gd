@@ -102,10 +102,11 @@ func _on_tutorial_finished(_skipped: bool) -> void:
 
 
 func _on_settings_pressed() -> void:
-	# 设置界面不在 P3 这七项交付里（音频音量走 Audio 的 set_bus_volume_db，
-	# 但没有对应的界面）。按钮在场景里是 disabled + tooltip，
-	# 这里保留回调只为了「按钮被程序化触发时不要静默什么都不发生」。
-	push_warning("MainMenu: 设置界面尚未实现")
+	# 设置面板是 Flow 下的一份常驻实例，这里只负责「打开」。
+	# 为什么不学教程层那样自己 instantiate：教程层是一次性的、关了就没，
+	# 设置面板有两个入口（还有暂停面板），两份实例会让「ESC 该关哪一层」
+	# 没法在一处判断。单实例 + 传来源按钮，焦点也能准确还回来。
+	Flow.open_settings(%SettingsButton)
 
 
 func _on_quit_pressed() -> void:

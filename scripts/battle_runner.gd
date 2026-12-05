@@ -25,6 +25,12 @@ extends Node2D
 ##   现在只挂 P2 那一个，本文件只补 P2 桥接管不到的东西（死亡音要按敌型分、
 ##   见 _on_combat_events_changed）。
 
+## 不再自己写死「P1 做好了几关」。
+## 原先这里是 `const READY_STATIONS_HINT := 3`，P1 补一张图就得记着改两个文件；
+## 现在问 `scripts/battle_level_table.gd` 的 `ready_count()`（它按场景文件在不在现场探测）。
+## 装配器与转接层各存一份关数，迟早会出现「表说 4 关、装配器说 3 关」。
+const LEVEL_TABLE_FOR_COUNT := "res://scripts/battle_level_table.gd"
+
 const HUD_SCENE := "res://scenes/ui/hud/hud.tscn"
 const BUILD_BRIDGE := "res://scripts/economy/build_economy_bridge.gd"
 ## P2 的「战斗事实 → 信号总线」适配器。P1 的 CombatEvents 只有一个 forward_fact 槽，
@@ -32,18 +38,30 @@ const BUILD_BRIDGE := "res://scripts/economy/build_economy_bridge.gd"
 const FACTS_BRIDGE := "res://scripts/economy/combat_facts_bridge.gd"
 const GUIDE_SCENE := "res://scenes/ui/guide/tutorial_overlay.tscn"
 const GUIDE_SCRIPT := "res://scripts/ui/guide/tutorial_overlay.gd"
+## 关卡内容表（P3 自己的文件）。第 N 站用哪张航路、哪组波次、基地摆在哪、战场怎么缩放，
+## 全部写在那张表里，本文件只照着装。表在 scripts/battle_level_table.gd。
+const LEVEL_TABLE := "res://scripts/battle_level_table.gd"
+## 三关地面底图槽位映射；美术后续替换同名 PNG 即可，无需改本装配器。
+const GROUND_TEXTURES := preload("res://scenes/battle/track/art/ground_textures.gd")
 
-## P1 的测试波次。P2 的 data/waves/wave_02.json、wave_03.json 还没交，
-## 且 wave JSON 里的 path_id 与 P1 的 routes 下标没有对应表，
-## 所以正式波次表暂时沿用 P1 这套 tres（结构与 P2 的 count/interval/start_delay 一致）。
-## 换成 data/waves 需要 P1 给出 path_id → route 下标 的映射，已在交付说明里提出。
+## 没有关卡表、或表里那一站没写波次时的兜底波次。
+## 保留 @export 是因为将来可能有独立场景想自己指定波次（P1 的测试场景就是这么做的），
+## 有表的时候以表为准，这里只是最后一层保险。
 @export var wave_resources: Array[WaveData] = [
 	preload("res://scripts/data/test_wave_01.tres"),
 	preload("res://scripts/data/test_wave_02.tres"),
 	preload("res://scripts/data/test_wave_03.tres")]
 
+## 是否用 P1 的美术版航路（`battle_level_N_art.tscn` / `level_i_1_N_art.tscn`）。
+## P1 为三关各准备了一份美术版，白模与美术版在玩法上等价（他们的 art_equivalence_test 验过）。
+## 做成 @export 而不是读配置：这是「这一版发给谁看」的取舍，不是数据。
+@export var with_art := false
+
 @onready var battlefield: Node2D = $Battlefield
-@onready var track: BattleTrack = $Battlefield/航路
+## 航路不再用 @onready 绑定：第 2 站以后要走不同的航路场景，
+## 装配的第一步就是把它换掉，换完再赋给这个变量（见 _install_level）。
+## @onready 在 _ready() 之前就赋值，那时拿到的是场景里写死的 level_i_1_1。
+var track: BattleTrack = null
 @onready var build: BuildSystem = $BuildSystem
 @onready var director: WaveDirector = $WaveDirector
 
@@ -70,8 +88,39 @@ var _guide: CanvasLayer = null
 var _pending_tower: StringName = &""
 var _finished := false
 
+## 上一次采样时每座塔的 muzzle 闪光值、每个敌人的受击闪光值，键是实例 id。
+## 只用来判断「这一帧是不是刚好开火 / 刚好挨打」，见 _pulse_combat_sounds。
+var _tower_flash_seen: Dictionary = {}
+var _enemy_flash_seen: Dictionary = {}
+
+## 已经发生但还没在采样里对应上的拆塔次数。
+## tower_sold 先发、塔随后 queue_free，而采样要到下一帧才发现它不见了。
+## 记个数就能把「自己拆掉」和「被敌人打爆」分开——两者是不同的音：
+## 拆塔已经有 tower_sold → SFX-BUILD-06，采样这边不能再补一条 SFX-CBT-04。
+var _sold_pending: int = 0
+
+## 每个敌人上一次采样时「有没有被塔挡住」，键是实例 id。
+## 只用来抓「没被挡 → 被挡」这一下上升沿，也就是敌人撞上阻挡塔的瞬间。
+var _enemy_blocked_seen: Dictionary = {}
+
+## 「本波已经清空、还没开始下一波」这件事是持续几秒的状态，
+## 而音效只能在那几秒里响一次，所以用一个锁存把「一直成立」变成「刚成立」。
+var _wave_clear_latch := false
+
+## 已经见过的隐身敌实例 id。隐身是出生即定的静态属性，没有上升沿，
+## 只能靠「以前没见过这个实例」来判第一次上场。
+var _stealth_seen: Dictionary = {}
+
+## 这一波的「最后一波预警」是否已经响过。换波时随 _wave_clear_latch 一起复位。
+var _last_wave_warned := false
+
 
 func _ready() -> void:
+	# 0. 先按当前关号把这一关的内容装进来：换航路、挪基地、定波次。
+	#    必须在 P1 的依赖注入之前做——build.track 与 director.track
+	#    都要拿到**换完之后**的那一份，否则会把旧的 level_i_1_1 塞进去。
+	var level := _install_level()
+
 	# 1. P1 的依赖注入槽（顺序与 P1 自己的 local_runner 保持一致，便于对照排查）
 	build.track = track
 	build.tower_parent = battlefield
@@ -92,9 +141,14 @@ func _ready() -> void:
 		var base := node as BattleBase
 		base.events = events
 		base.on_lost = director.base_destroyed
+		# 点数口径交给 P2 的配置（P1 交接文档写明「按 P2 配置 configure_points」）。
+		# 不启用点数模式的话，基地仍是 P1 测试期的 100 血 / 漏怪 25 ——
+		# 也就是漏 4 个敌人才算失守一次，比策划口径松 4 倍，而且 HUD 上的
+		# 「基地 X / Y」会一直停在一个很大的数上，看起来像坏了。
+		_configure_base_points(base, id)
 		director.bases.append(base)
 
-	director.waves = wave_resources.duplicate()
+	director.waves = _waves_of(level)
 
 	# 2. 经济适配器：接上之后 try_build 才会真的扣费、try_sell 才会真的退款。
 	#    不接的后果不是报错，而是「建塔免费」——所以失败必须喊出来。
@@ -102,6 +156,11 @@ func _ready() -> void:
 
 	# 3. 战斗事实 → 冻结信号。用 P2 的 CombatFactsBridge，不再自己翻译（理由见文件头）。
 	_attach_facts_bridge()
+
+	# 3.5 拆塔与打爆要分开：P1 的 try_sell 和 take_damage 都会把塔从 live_towers 里
+	#     立刻摘掉，采样那边单看「塔没了」分辨不出是哪种。tower_sold 是已有的冻结信号
+	#     （P2 的桥转发），订阅它只是为了记账，不 emit、不改签名。
+	SignalBus.tower_sold.connect(_on_tower_sold_for_sound)
 
 	# 4. 建造判定结果 → 塔位高亮
 	build.placement_result.changed.connect(_on_placement_result)
@@ -113,6 +172,14 @@ func _ready() -> void:
 	# 6. 提示怎么开始
 	_poke_feedback("按 空格 开始第 1 波", Color(0.98, 0.86, 0.55, 1.0))
 	set_process_unhandled_input(true)
+
+	# 6.5 战斗内的「开火 / 受击 / 塔被打掉」三音。
+	# P1 的 scripts/tower.gd 与 scripts/enemy.gd 只设了一个闪光计时（tower.flash、
+	# enemy.hit_flash），既没有信号也不发 CombatEvents 事实，而这两个文件归 P1、我不能改。
+	# 所以只能在装配器里各帧读一次这两个**只读**的公开变量，靠「值变大了」判断
+	# 「这一帧刚开火 / 刚挨打」。读变量不动 P1 的任何逻辑，也不需要 P1 改代码。
+	# 若将来 P1 愿意加 tower_fired / enemy_hit 事实，把这一段删掉换成订阅即可。
+	set_process(true)
 
 	# 7. 首关引导：只在玩家第一次开战时弹一次。
 	# 放在最后，因为引导里的高亮框要按 HUD 与塔牌栏的真实位置画，
@@ -131,6 +198,340 @@ func _exit_tree() -> void:
 	# 离开战斗时把高亮清掉：这一层挂在 Flow 上，不属于本场景，不会自己消失。
 	if _feedback != null and is_instance_valid(_feedback):
 		_feedback.clear_highlight()
+
+
+# ============================================================
+# 装配：关卡内容（航路 / 基地位置 / 战场缩放 / 波次）
+# ============================================================
+
+## 按当前关号把这一关的内容装进来，返回表里那一站的字典（拿不到时返回空字典）。
+##
+## 为什么在 _ready() 里换、而不是做 5 个战斗场景：
+##   5 个场景意味着 5 份装配副本，改一处装配逻辑要改 5 遍；
+##   而且 Flow 得按关号挑场景，关号与场景的对应关系又多一张表。
+##   一个场景 + 一张内容表，改内容只动表，装配逻辑只有这一份。
+##
+## 换航路的做法是「先删旧节点、再挂新的」：
+##   P1 的 BattleTrack 是 Node2D，在 _ready() 里把 routes / slots 一次算好，
+##   运行期改它的 routes 数组会留下一堆过期的 Marker2D 塔位节点，
+##   而塔位序号（Marker2D 的「塔位N」）是 P1 那边按标识检索的依据。
+##   删掉整棵子树再实例化新的，两边都干净。
+func _install_level() -> Dictionary:
+	var level := _lookup_level()
+	if level.is_empty():
+		# 取不到内容（P1 没有这一关 / 内容源缺失）：保持场景里写死的那一份，让战斗还能打。
+		# 这不是「静默降级」——_lookup_level() 已经 push_error 过具体原因；
+		# 这里再补一句给玩家看得懂的话，否则第 4 站会看起来和第 3 站一模一样。
+		track = battlefield.get_node_or_null("航路") as BattleTrack
+		if track == null:
+			push_error("BattleRunner: 场景里没有 航路 节点，本关无法建塔")
+		if GameState.station_index >= _ready_station_count():
+			push_warning("BattleRunner: 第 %d 站没有专属关卡，暂时复用场景里这张图。玩家会觉得「这关我打过」。" % (GameState.station_index + 1))
+		return {}
+
+	if not _replace_track(level.get("track_scene")):
+		# 新航路挂不上时，退回场景原来那张图继续打，至少不卡死。
+		track = battlefield.get_node_or_null("航路") as BattleTrack
+		if track == null:
+			push_error("BattleRunner: 航路替换失败且场景里也没有 航路 节点，本关无法建塔")
+		return {}
+
+	_apply_field_transform(level)
+	_place_bases(level)
+
+	print("[BattleRunner] 本关内容：第 %d 站 · %s" % [
+			int(level.get("index", 0)) + 1,
+			String(level.get("label", "?"))])
+	return level
+
+
+## P1 目前做好的关卡数。问转接层，不在装配器里另存一份。
+## 拿不到转接层时返回 0：那样「第 N 站没有专属关卡」这句话会照常报出来，
+## 比默认一个 3 更诚实——默认 3 会让第 4 站静默地当作「有内容」。
+func _ready_station_count() -> int:
+	var script := load(LEVEL_TABLE_FOR_COUNT) as GDScript
+	if script == null:
+		return 0
+	return int(script.call("ready_count"))
+
+
+## 给一个基地启用点数模式，点数取 P2 的配置。
+##
+## 为什么在这里读而不是在 base.gd 里读：base.gd 归 P1，它的注释明写
+## 「不读取或写入 GameState.base_points」「点数必须来自 P2 配置，不在 P1 另设经济值」。
+## 装配器是唯一同时见得到 P1 节点与 P2 配置的地方，所以这一句必须落在这里。
+##
+## 读不到配置时**不启用**点数模式（保持 P1 的 100 血测试口径）并报出来：
+## 与其猜一个点数，不如让控制台明确说「经济配置没读到，基地血量是测试值」。
+func _configure_base_points(base: BattleBase, id: int) -> void:
+	var level_script := load("res://scripts/data/level_content.gd") as GDScript
+	if level_script == null:
+		push_error("BattleRunner: 读不到 LevelContent，基地%d 保持测试血量 100（应按点数）" % id)
+		return
+	var points: int = int(level_script.configured_base_points())
+	if points <= 0:
+		push_error("BattleRunner: P2 的 data/economy.json 没有有效的 base_points_per_base，基地%d 保持测试血量 100" % id)
+		return
+	base.configure_points(points)
+
+##
+## 关号来源是 GameState.station_index（P3 只读，P2 推进）——
+## 不自己维护一份「打到第几关」，那会和结算推进的关号各走各的。
+func _lookup_level() -> Dictionary:
+	if not ResourceLoader.exists(LEVEL_TABLE):
+		push_error("BattleRunner: 找不到关卡内容转接层 %s，本关沿用场景里写死的那张图" % LEVEL_TABLE)
+		return {}
+	var script := load(LEVEL_TABLE) as GDScript
+	if script == null:
+		push_error("BattleRunner: %s 不是 GDScript，本关沿用场景里写死的那张图" % LEVEL_TABLE)
+		return {}
+	var entry: Dictionary = script.entry_for(GameState.station_index, with_art)
+	if entry.is_empty():
+		# entry_for 自己已经把「P1 只做了几关、P2 配了几站」报清楚了，这里不重复报。
+		return {}
+	return entry
+
+
+## 把战场下的旧「航路」换成关卡内容指定的那一份，成功返回 true。
+##
+## 直接 instantiate 传进来的 PackedScene，而不是按路径再 load 一次：
+## 路径只在 resource_path 为空时用来报错，多一次 load 反而会掩盖「资源已加载但路径被改」。
+##
+## 命名保持「航路」不变：一是与 P1 各关卡场景一致，二是将来若有别人按
+## `$Battlefield/航路` 取节点（P1 的 local_runner 就是这么取的），换个名字就断了。
+## 名字撞车不存在——旧的先 remove_child + queue_free，新的才 add_child。
+func _replace_track(packed: Variant) -> bool:
+	var scene := packed as PackedScene
+	if scene == null:
+		push_error("BattleRunner: 关卡内容里没有可实例化的航路场景（P1 可能改了字段名）")
+		return false
+	var fresh := scene.instantiate()
+	if not fresh is BattleTrack:
+		push_error("BattleRunner: 航路场景 %s 的根节点不是 BattleTrack，换不了航路" % scene.resource_path)
+		fresh.queue_free()
+		return false
+
+	var old := battlefield.get_node_or_null("航路")
+	if old != null:
+		battlefield.remove_child(old)
+		old.queue_free()
+	fresh.name = "航路"
+	battlefield.add_child(fresh)
+	# 用 add_child 之后立刻取的这一份，而不是 get_node()：
+	# 同一帧里旧节点还没真正释放，按名字取有可能拿到正在等待释放的那个。
+	track = fresh as BattleTrack
+	return true
+
+
+## 战场的位移与缩放。P1 每张图的原点、尺寸都不同，全在 LevelContent 里，
+## 这里照抄 Transform2D，不自己算——缩放会改变「一格多少像素」，
+## 进而影响悬停吸附半径与高亮框的屏幕尺寸（见 _snap_slot 与 _show_slot）。
+func _apply_field_transform(level: Dictionary) -> void:
+	var transform: Transform2D = level.get("transform", battlefield.transform)
+	battlefield.transform = transform
+
+
+## 把场景里那三个「基地N」挪到关卡内容给的位置上。
+##
+## 基地是场景里的固定节点（不是每关新建），因为 base.gd 的 health / on_lost
+## 都由装配器在 _ready() 里注入，新建一个反而要重复注入一遍。
+## 数量对不上时按少的来并警告：宁可基地少一个能打，也不要因为内容里多写一个而崩。
+func _place_bases(level: Dictionary) -> void:
+	var spots: Array = level.get("bases", [])
+	var in_scene := 0
+	for id in range(1, 4):
+		if battlefield.get_node_or_null("基地%d" % id) != null:
+			in_scene += 1
+	if spots.size() != in_scene:
+		push_warning("BattleRunner: 关卡内容写了 %d 个基地，场景里有 %d 个，按少的来" % [spots.size(), in_scene])
+	for index in range(mini(spots.size(), in_scene)):
+		var node := battlefield.get_node_or_null("基地%d" % (index + 1)) as BattleBase
+		if node == null:
+			continue
+		node.position = spots[index]
+
+
+## 关卡内容里的波次，直接交 WaveDirector。
+##
+## 不再按路径 load：LevelContent 返回的就是 Array[WaveData]（它从模板场景的
+## wave_resources 里读出来的），再绕一遍路径只会多一次可能失败的加载。
+## 空数组时退回 @export 的兜底波次——否则 director 会「一开打就胜利」。
+func _waves_of(level: Dictionary) -> Array[WaveData]:
+	var result: Array[WaveData] = []
+	var given: Array = level.get("waves", [])
+	for item in given:
+		var wave := item as WaveData
+		if wave == null:
+			push_warning("BattleRunner: 关卡内容里有一个波次不是 WaveData，已跳过")
+			continue
+		result.append(wave)
+	if result.is_empty():
+		push_error("BattleRunner: 本关没有可用波次，退回场景默认波次（否则会一开打就胜利）")
+		return wave_resources.duplicate()
+	return result
+
+
+# ============================================================
+# 战斗内的动作音（开火 / 受击 / 塔被摧毁）
+# ============================================================
+#
+# 为什么用每帧采样、而不是订阅事实：
+#   P1 的 BattleTower 与 BattleEnemy 各自只维护一个闪光倒计时
+#     scripts/tower.gd:14        var flash := 0.0     （attack_target 里置 0.14）
+#     scripts/enemy.gd:17        var hit_flash := 0.0 （take_damage 里置 0.1）
+#   除此之外没有任何信号、也不往 CombatEvents 发「开火」「受击」事实。
+#   这三个脚本都归 P1，我不能改。而这两个变量都是公开的、只读的——
+#   每帧读一次不会影响 P1 的任何判定，是最小侵入的接法。
+#
+# 为什么靠「值变大」判断：
+#   闪光值是每帧递减的，只有在被重新赋值的那一刻才变大。
+#   所以「这一帧的值 > 上一帧记下的值」等价于「这一帧刚开火 / 刚挨打」。
+#   反过来若判「值 > 0」，一次开火会连响 8 帧（0.14 秒 / 每帧 0.016）。
+#
+# 为什么每座塔、每个敌人各记一份：
+#   同一个值放全局，两座塔同时开火时第二次不算「变大」，会漏掉一座。
+#   键用实例 id，塔或敌人被释放后顺手从字典里删掉，不会越存越多。
+
+func _process(_delta: float) -> void:
+	if _finished:
+		return
+	_pulse_combat_sounds()
+
+
+func _pulse_combat_sounds() -> void:
+	var audio = _audio_node()
+	if audio == null:
+		# 音效层没起来时直接返回，不要每帧都去 get_node 一遍。
+		return
+
+	# ---- 塔：开火 / 被摧毁 ----
+	var alive: Array[BattleTower] = build.live_towers()
+	for tower in alive:
+		var key := tower.get_instance_id()
+		var seen := float(_tower_flash_seen.get(key, 0.0))
+		var now := tower.flash
+		if now > seen:
+			# 三种塔的开火音不同（清单 CBT-01 直线 / CBT-02 范围爆发 / 阻挡塔不开火）。
+			if String(tower.data.kind) == "A":
+				audio.call("play", &"SFX-CBT-01")
+			elif String(tower.data.kind) == "C":
+				audio.call("play", &"SFX-CBT-02")
+		_tower_flash_seen[key] = now
+
+	# 上一帧还在、这一帧不见了的塔：可能是自己拆的，也可能是被敌人打爆的。
+	# 先用 _sold_pending 抵掉自己拆的那几次（那几次已经播过 SFX-BUILD-06），
+	# 剩下的一律按「被打爆」播 SFX-CBT-04。
+	var gone := 0
+	var still_alive: Dictionary = {}
+	for tower in alive:
+		still_alive[tower.get_instance_id()] = true
+	for key in _tower_flash_seen.keys():
+		if not still_alive.has(key):
+			_tower_flash_seen.erase(key)
+			gone += 1
+	var exploded := gone - mini(_sold_pending, gone)
+	_sold_pending = maxi(0, _sold_pending - gone)
+	for i in range(exploded):
+		audio.call("play", &"SFX-CBT-04")
+
+	# ---- 敌人：受击 ----
+	var enemies: Array[BattleEnemy] = director.live_enemies()
+	for enemy in enemies:
+		var key2 := enemy.get_instance_id()
+		var seen2 := float(_enemy_flash_seen.get(key2, 0.0))
+		if enemy.hit_flash > seen2:
+			audio.call("play", &"SFX-CBT-05")
+		_enemy_flash_seen[key2] = enemy.hit_flash
+
+	var live_ids: Dictionary = {}
+	for enemy in enemies:
+		live_ids[enemy.get_instance_id()] = true
+	for key2 in _enemy_flash_seen.keys():
+		if not live_ids.has(key2):
+			_enemy_flash_seen.erase(key2)
+
+	# ---- 敌人：撞上阻挡塔 + 隐身敌首次出现 ----
+	# 这两件事 P1 都不发事实，只有在节点上能读到的状态量：
+	#   blocked     —— enemy.gd 每帧先置 false，真被挡住才置 true，所以「上升沿」就是撞上那一下
+	#   data.invisible —— 隐身敌的静态属性，不需要每帧判，只需要「第一次见到它」
+	var blocked_now: Dictionary = {}
+	for enemy in enemies:
+		var key3 := enemy.get_instance_id()
+		blocked_now[key3] = true
+		if enemy.blocked and not bool(_enemy_blocked_seen.get(key3, false)):
+			audio.call("play", &"SFX-CBT-03")
+		_enemy_blocked_seen[key3] = enemy.blocked
+		# 隐身敌上场提示。用块里的 key 判「第一次见到」，
+		# 因为 data.invisible 从出生到结束都不变，没有上升沿可抓。
+		if enemy.data.invisible and not _stealth_seen.has(key3):
+			_stealth_seen[key3] = true
+			audio.call("play", &"SFX-CBT-10")
+	for key3 in _enemy_blocked_seen.keys():
+		if not blocked_now.has(key3):
+			_enemy_blocked_seen.erase(key3)
+			_stealth_seen.erase(key3)
+
+	# ---- 波次：本波清空 / 最后一波前 3 秒 ----
+	_pulse_wave_sounds(audio)
+
+
+## 本波清空与最后一波预警。
+##
+## 为什么在这里算而不是等信号：P1 的 WaveDirector 只在**三波全打完**时
+## publish station_cleared，中间每一波清空什么都不发。而「本波清空」和
+## 「最后一波还有 3 秒」这两件事在 WaveDirector 的公开字段里都能读出来：
+##   cursor == pending.size() and live_enemies().is_empty()  → 本波打完了
+##   waiting 还在涨、涨到 delay_after_wave 才开下一波        → 中间这几秒就是喘息
+## 所以判断放装配器这边，P1 那边一行都不用改。
+func _pulse_wave_sounds(audio) -> void:
+	if director == null or director.waves.is_empty():
+		return
+
+	# wave_index < 0 是「一波都还没开始」。这一条不能省：
+	# 开战前 cursor 是 0、pending 是空数组，`cursor == pending.size()` 恒成立，
+	# 加上场上本来就没敌人，「本波清空」在还没开打时就已经为真 ——
+	# 结果是进战斗第一帧就播一次清空音，还把锁存置位、让第一波真清空时反而不响。
+	var cleared: bool = director.wave_index >= 0 \
+			and director.cursor == director.pending.size() \
+			and director.live_enemies().is_empty()
+	if not cleared:
+		# 下一波已经开了（或还有敌人没死），锁存复位，下次清空才会再响。
+		_wave_clear_latch = false
+		_last_wave_warned = false
+		return
+
+	# 已经是最后一波：清空就等于过关，过场音由 station_cleared 发，这里不重复。
+	if director.wave_index >= director.waves.size() - 1:
+		return
+
+	if not _wave_clear_latch:
+		_wave_clear_latch = true
+		audio.call("play", &"SFX-WAVE-03")
+
+	# 下一波就是最后一波时，在它开始前 3 秒补一声警报。
+	# 用「距离下一波还有多久」算，而不是「已经等了多久」——
+	# 后者在 delay_after_wave 恰好小于 3 秒时会变成负数，永远不会触发。
+	var is_penultimate := director.wave_index == director.waves.size() - 2
+	if not is_penultimate or _last_wave_warned:
+		return
+	var delay := float(director.waves[director.wave_index].delay_after_wave)
+	if delay < 3.0:
+		# 喘息比预警还短，等不到 3 秒就开打了；按一半处响，总比不响好。
+		if director.waiting >= delay * 0.5:
+			_last_wave_warned = true
+			audio.call("play", &"SFX-WAVE-06")
+		return
+	if delay - director.waiting <= 3.0:
+		_last_wave_warned = true
+		audio.call("play", &"SFX-WAVE-06")
+
+
+## 音效层。和 _feedback_node 一样从 Flow 上取，拿不到返回 null 而不是报错。
+func _audio_node():
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return null
+	return flow.get_audio_feedback()
 
 
 # ============================================================
@@ -194,6 +595,12 @@ func _on_combat_events_changed() -> void:
 		audio.play_enemy_death(kind)
 
 
+## 记一笔「这是玩家自己拆的」，采样那边据此不播打爆音。
+## 只记账，不播声音：拆塔音（SFX-BUILD-06）由 audio_feedback 自己订这条信号播。
+func _on_tower_sold_for_sound(_tower_id: int, _refund: int) -> void:
+	_sold_pending += 1
+
+
 # ============================================================
 # 装配：界面
 # ============================================================
@@ -242,6 +649,11 @@ func _on_tower_card_selected(tower_id: StringName) -> void:
 	var cost := _tower_cost(tower_id)
 	_poke_feedback("已选 %s 型塔 · 造价 %d · 点地面放置" % [_tower_name(tower_id), cost],
 			Color(0.75, 0.83, 0.92, 1.0))
+	# 清单 SFX-BUILD-01「进入建造模式」：定位提示，不是确认音。
+	# 挂在「选中塔牌」这一下，因为这就是玩家进入建造模式的动作。
+	var audio = _audio_node()
+	if audio != null:
+		audio.call("play", &"SFX-BUILD-01")
 
 
 func _on_tower_card_cleared() -> void:
@@ -469,12 +881,36 @@ func _on_placement_result() -> void:
 	if reason == &"payment_rejected":
 		# 钱不够是 P2 拒绝的（P2 已经发过 fee_insufficient），
 		# 这里补一条带塔型的说明，避免「点了没反应」。
+		# 声音不用补：P2 的 fee_insufficient 已经让 audio_feedback 播了 SFX-ECO-04。
 		fb.flash_insufficient_fee(_tower_cost(_pending_tower), GameState.fee)
 		_show_slot(fb, slot, point, "illegal")
 		return
 
+	# 其余拒绝原因（occupied / overlap / blocked / no_facing / outside_slot）没有任何信号，
+	# 只有这一帧的红框和一行字。加一条「放置非法」音（清单 SFX-BUILD-02：
+	# 「放置非法，要与红色高亮同时」）——不然玩家低头看塔牌栏时，
+	# 抬头只看到红框闪过了、字也淡掉了，等于没反馈。
+	_play_placement_denied(reason)
 	_show_slot(fb, slot, point, "occupied" if reason == &"occupied" else "illegal")
 	fb.flash(_reason_text(reason), Color(0.94, 0.62, 0.55, 1.0))
+
+
+## 建造被拒的音。拿不到音效层就静默——音效缺失不该把红框也一起弄没了。
+##
+## 分两种：「已占用」是玩家点到了有塔的格子，属于操作失误里最轻的一种，
+## 用更短更软的 SFX-BUILD-07；其余（钱不够以外的 overlap/blocked/no_facing/
+## outside_slot）用 SFX-BUILD-02。两者听感要分得开，清单也是分开的两条。
+func _play_placement_denied(reason: StringName = &"") -> void:
+	var flow := get_node_or_null("/root/Flow")
+	if flow == null or not flow.has_method("get_audio_feedback"):
+		return
+	var audio = flow.get_audio_feedback()
+	if audio == null or not audio.has_method("play"):
+		return
+	if reason == &"occupied":
+		audio.call("play", &"SFX-BUILD-07")
+	else:
+		audio.call("play", &"SFX-BUILD-02")
 
 
 ## 悬停预览：鼠标停在哪一格，就把那一格该是什么颜色亮出来。
@@ -633,3 +1069,5 @@ func _draw() -> void:
 	# 只画底：文字全部交给 HUD（CanvasLayer），
 	# 否则 P1 那套 draw_string 会和新 HUD 叠在一起。
 	draw_rect(Rect2(Vector2.ZERO, get_viewport_rect().size), Color("131619"))
+	var ground := GROUND_TEXTURES.texture_for(GameState.station_index)
+	draw_texture_rect(ground, Rect2(Vector2.ZERO, get_viewport_rect().size), false)

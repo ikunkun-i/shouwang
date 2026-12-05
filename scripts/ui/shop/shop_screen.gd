@@ -47,6 +47,7 @@ const TOAST_INFO := Color(0.98, 0.86, 0.55, 1.0)
 @onready var _confirm_no: Button = %ConfirmNo
 
 @onready var _challenge_layer: Control = %ChallengeLayer
+@onready var _challenge_title: Label = %ChallengeTitle
 @onready var _challenge_text: Label = %ChallengeText
 @onready var _challenge_close: Button = %ChallengeClose
 
@@ -369,12 +370,19 @@ func _on_challenge_pressed() -> void:
 	if not _shop_api_ready():
 		return
 	var info: Dictionary = Shop.call("get_challenge_info")
-	# challenge 段目前只有 {"view_only": true, "note": ...}（策划案只给了入口）。
-	# 所以这里不编玩法，把 note 原样给玩家看，并标明它还是个占位。
+	# P2 已经把这个面板从「开发占位」改成了玩家能读的下一关敌情：
+	# note 里是「下一关敌情 / 第 1 波：普通×6 / ...」这种完整的几行，直接给玩家看。
+	# 所以那句「（玩法待补充）」必须删掉——它现在是在成品界面里对玩家说开发进度。
 	var note := String(info.get("note", ""))
+	# 标题也用 P2 的 title（"挑战：下一关敌情"）：场景里写死的「本关挑战」是旧文案，
+	# 而现在这个面板讲的其实**不是本关**，是下一关。玩家看到「本关挑战」会以为是在说眼前这关。
+	var title := String(info.get("title", ""))
+	if not title.is_empty():
+		_challenge_title.text = title
 	if note.is_empty():
-		note = "策划案只给了「查看挑战」这个入口，还没给具体玩法。"
-	_challenge_text.text = "%s\n\n（玩法待补充）" % note
+		# 只有在 P2 明确说「波次数据没就绪」时才会走到这里。
+		note = "下一关的敌情还没有准备好，先按自己的判断配牌。"
+	_challenge_text.text = note
 	_challenge_layer.show()
 	_challenge_close.grab_focus()
 

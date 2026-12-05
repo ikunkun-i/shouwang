@@ -1,9 +1,22 @@
 extends "res://scenes/battle/tests/local_runner.gd"
 ## 独立美术预览入口，只覆盖绘制；沿用原装配、输入、费用边界与波次。
 @export var art_title := "第一关 · 带美术资源版 · 月面前哨"
-const GROUND := preload("res://scenes/battle/track/art/lunar_ground.png")
+const GROUND_TEXTURES := preload("res://scenes/battle/track/art/ground_textures.gd")
+
+## 预览场景按 level_label（"I-1-N（带美术资源版）"）取关号，转成 0 起 station_index。
+func _station_index() -> int:
+	var regex := RegEx.create_from_string("I-1-(\\d)")
+	if regex == null:
+		return 0
+	var result: RegExMatch = regex.search(level_label)
+	if result == null:
+		return 0
+	var number := int(result.get_string(1))
+	return clampi(number - 1, 0, 3)
+
 func _draw() -> void:
-	draw_texture_rect(GROUND,Rect2(0,0,1280,720),false)
+	var ground := GROUND_TEXTURES.texture_for(_station_index())
+	draw_texture_rect(ground, Rect2(0, 0, 1280, 720), false)
 	if font == null: return
 	# 预览信息只占屏幕上下边缘，给地图留出完整空间；不是 P3 正式 HUD。
 	draw_rect(Rect2(0,0,1280,98),Color(0.025,0.04,0.05,0.86))

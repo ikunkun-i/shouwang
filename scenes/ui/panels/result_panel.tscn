@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/panels/result_panel.gd" id="1_result"]
+[ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="font_glow"]
 
 [node name="ResultPanel" type="Control"]
 layout_mode = 3
@@ -50,6 +51,7 @@ mouse_filter = 2
 text = "本关胜利"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 34
+theme_override_font/font = ExtResource("font_glow")
 
 [node name="StationLabel" type="Label" parent="Center/Panel/Margin/Column"]
 unique_name_in_owner = true
@@ -70,6 +72,7 @@ mouse_filter = 2
 text = "本关获得 ◈ 0 代币"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 24
+theme_override_font/font = ExtResource("font_glow")
 
 [node name="Sep2" type="HSeparator" parent="Center/Panel/Margin/Column"]
 layout_mode = 2

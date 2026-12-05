@@ -1,6 +1,7 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scenes/boot/main_menu.gd" id="1_menu"]
+[ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="font_glow"]
 
 ; 占位用的柔光与横光带：美术的正式背景图还没进仓库（assets/ui/ 是空的），
 ; 先用手绘渐变把草图那种「中间一团光、标题压在一道光上」的氛围搭出来。
@@ -105,6 +106,7 @@ theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 4
 theme_override_constants/shadow_outline_size = 8
 theme_override_font_sizes/font_size = 96
+theme_override_font/font = ExtResource("font_glow")
 text = "守　　望"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -156,8 +158,6 @@ theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 26
 text = "设置"
 flat = true
-disabled = true
-tooltip_text = "设置界面尚未实现"
 
 [node name="StartBox" type="CenterContainer" parent="BottomBar"]
 layout_mode = 1
