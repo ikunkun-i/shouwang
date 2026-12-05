@@ -1,0 +1,5 @@
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://scenes/battle/track/level_i_1_2_art.gd" id="1"]
+[node name="航路" type="Node2D"]
+texture_repeat = 2
+script = ExtResource("1")

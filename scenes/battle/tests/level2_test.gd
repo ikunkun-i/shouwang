@@ -43,7 +43,7 @@ func run() -> void:
 		var before2: int = layout.director.bases[1].health
 		enemy.move_along_route(expected_length + 100)
 		check(enemy.dead and layout.director.bases[0].health==before1 and layout.director.bases[1].health==before2, "跨多个拐角只扣中央基地："+variant)
-	check(layout.director.bases[2].health==0 and layout.result=="失败", "四次中央漏怪恰好失守且不误扣左右基地")
+	check(layout.director.bases[2].health==0 and layout.result=="", "四次中央漏怪仅中央失守，左右存活时继续战斗")
 	layout.queue_free()
 	await process_frame
 
