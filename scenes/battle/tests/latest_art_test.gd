@@ -22,7 +22,7 @@ func run() -> void:
 				check(b.track.choose_facing(point)!=Vector2.ZERO,"道路外塔位仍可合法择向")
 		if number==4:
 			for spec in b.track.fixture_specs(): check(not b.track.road_cells().has(spec.point),"测试预放也不得堵路")
-			for point in b.track.slots: b.build.place_fixture(point,TowerData.make("B"))
+			for point in b.track.slots.duplicate(): b.build.place_fixture(point,TowerData.make("A"))
 			# 不执行攻击，只检查满塔位时的物理沿路通行，避免用Boss穿透能力掩盖堵路。
 			for kind in ["A","B","C"]:
 				var enemy: BattleEnemy = b.director.spawn_enemy(kind,0)

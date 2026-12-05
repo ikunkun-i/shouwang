@@ -3,6 +3,8 @@ extends Node2D
 ## 地面、平台、占位单位共用投影；点击先逆投影，不改射程与移动速度。
 const GROUNDS = [preload("res://scenes/battle/track/art/latest/level1.png"),preload("res://scenes/battle/track/art/latest/level2.png"),preload("res://scenes/battle/track/art/latest/level3.jpg"),preload("res://scenes/battle/track/art/level4/ground_v2.png")]
 const TOP = preload("res://scenes/battle/track/art/level4/platform_top_v2.png")
+const BASE_ART = preload("res://scenes/battle/track/art/evacuation_bunker.png")
+const BOSS_BASE_ART = preload("res://scenes/battle/track/art/level4/bunker.png")
 var battle: Node2D
 var station := 3
 var projection := Transform2D.IDENTITY
@@ -83,13 +85,8 @@ func _draw() -> void:
 	for item in items:
 		match item.kind:
 			"slot": draw_slot(item.p)
-			"base":
-				draw_block(item.p,23,26,Color("abb4bd"))
-				var center := project(item.p,28)
-				draw_string(font,center+Vector2(-20,0),"基地",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("22313d"))
-			"tower":
-				var h := 0.0 if road.has(item.p) else HEIGHT
-				draw_block(item.p,8,h+20,Color("e1e4e6"),h)
+			"base": draw_base(item.node)
+			"tower": draw_tower(item.node)
 			"enemy":
 				var size := 14 if item.node is PirateBoss else 6
 				draw_block(item.p,size,30 if item.node is PirateBoss else 16,Color("eeeae5"))
@@ -100,7 +97,22 @@ func _draw() -> void:
 		var p := project(route[0])
 		draw_line(p,p-Vector2(0,32),Color("ddd5c4"),2,true)
 		draw_colored_polygon(PackedVector2Array([p-Vector2(0,32),p+Vector2(17,-25),p-Vector2(0,18)]),Color("c98058"))
-	if battle.get("clean_view")!=true: draw_info()
+	draw_skills()
+	if battle.get("clean_view")!=true:
+		draw_info()
+		draw_string(font,Vector2(30,714),"1 战塔  2 盾塔  3 力场高塔  4 沟壕 | Q 散热 W 锈蚀 E 凝固 Y 开辟 U 净化 → 左键（P1无经济验收）",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+func draw_base(base: BattleBase) -> void:
+	# 基地恢复原撤离堡垒；敌人继续使用白色占位，不改变基地逻辑坐标。
+	var foot := project(base.position)
+	var unit := projection.x.length()
+	var size := Vector2(68,70)*unit if station<3 else Vector2(124,109)*unit
+	var texture: Texture2D = BASE_ART if station<3 else BOSS_BASE_ART
+	var tint := Color.WHITE if base.health>0 else Color("555555")
+	draw_texture_rect(texture,Rect2(foot-Vector2(size.x*0.5,size.y-10*unit),size),false,tint)
+	var bar := Rect2(foot+Vector2(-22,13)*unit,Vector2(44,2)*unit)
+	draw_rect(bar,Color("24323c"))
+	bar.size.x *= clampf(float(base.health)/maxi(base.max_health,1),0,1)
+	draw_rect(bar,Color("8ad2e0"))
 func draw_block(p: Vector2,half: float,height: float,tint: Color,bottom: float=0) -> void:
 	var top := quad(p,half,height)
 	var foot := quad(p,half,bottom)
@@ -131,4 +143,49 @@ func draw_info() -> void:
 	draw_string(font,Vector2(44,79),battle.status,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("bac6ce"))
 	draw_rect(Rect2(24,635,1232,63),Color(0.02,0.03,0.04,0.9))
 	draw_string(font,Vector2(44,660),"空格 开战  /  R 重置  /  F 无防御  /  T 加速  /  Tab 纯地图",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("d9dfe3"))
-	draw_string(font,Vector2(44,685),"P1美术验收 · 单位为白色占位 · 逻辑格网不变 · 测试建造不扣费",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("9babb6"))
+	draw_string(font,Vector2(44,685),"P1美术验收 · 四塔新素材 / 敌人占位 · 逻辑格网不变 · 测试建造不扣费",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("9babb6"))
+
+var tower_textures: Dictionary = {}
+func draw_tower(tower: BattleTower) -> void:
+	var kind := tower.data.kind
+	if not tower_textures.has(kind):
+		var path := "res://scenes/battle/tower/art/tower_%s.png" % kind.to_lower()
+		if not ResourceLoader.exists(path): return
+		var raw: Texture2D = load(path)
+		var atlas := AtlasTexture.new()
+		atlas.atlas = raw
+		atlas.region = raw.get_image().get_used_rect()
+		tower_textures[kind] = atlas
+	var tex: Texture2D = tower_textures[kind]
+	var scale_unit := projection.x.length()
+	var h := 0.0 if battle.track.on_road(tower.position) else HEIGHT
+	var foot := project(tower.position,h)
+	var dims: Vector2 = {"A":Vector2(36,43),"B":Vector2(31,40),"C":Vector2(30,54),"D":Vector2(34,28)}[kind]*scale_unit
+	var rect := Rect2(foot-Vector2(dims.x*0.5,dims.y*0.90),dims)
+	# 不旋转整张斜视贴图：保持直立；真实射向用地面箭头与弹道明确展示。
+	draw_texture_rect(tex,rect,false)
+	var arrow := project(tower.position+tower.facing*18,h+1)
+	draw_line(foot,arrow,Color("80dfff"),1.3,true)
+	var ratio := clampf(tower.health/tower.data.max_health,0,1)
+	draw_rect(Rect2(foot+Vector2(-11,5)*scale_unit,Vector2(22,2)*scale_unit),Color("152229"))
+	draw_rect(Rect2(foot+Vector2(-11,5)*scale_unit,Vector2(22*ratio,2)*scale_unit),Color("79d6e6"))
+	if tower.flash>0:
+		if kind in ["C","D"]:
+			draw_polyline(quad(tower.position,45 if kind=="C" else 28,h),Color(0.3,0.9,1,0.65),2,true)
+		else:
+			draw_line(project(tower.position,h+20),project(tower.position+tower.last_hit,8),Color("ffe3a3"),2,true)
+
+func draw_skills() -> void:
+	var skill_node: Variant = battle.get("skills")
+	if skill_node == null: return
+	for effect in skill_node.visuals + skill_node.active:
+		var center: Vector2 = effect.center
+		var size: Vector2 = effect.get("size",Vector2(90,90))
+		var points := PackedVector2Array()
+		for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+			points.append(project(center+corner*size*0.5,1))
+		draw_colored_polygon(points,Color(0.3,0.85,0.8,0.2))
+		if effect.get("id",&"")==&"skill_purify":
+			var bounds: Rect2 = battle.track.grid_bounds
+			draw_line(project(Vector2(bounds.position.x,center.y),1),project(Vector2(bounds.end.x,center.y),1),Color("e4faff"),5,true)
+			draw_line(project(Vector2(center.x,bounds.position.y),1),project(Vector2(center.x,bounds.end.y),1),Color("e4faff"),5,true)

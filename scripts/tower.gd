@@ -3,6 +3,9 @@ extends Node2D
 const HALF_SIZE := 15.0
 var data: TowerData
 var health: float
+var base_data: TowerData
+var haste_left := 0.0
+var haste_multiplier := 1.0
 var facing := Vector2.RIGHT
 var slot_id: int = -1
 var enemy_source: Callable
@@ -15,11 +18,37 @@ var last_hit := Vector2.ZERO
 var dead := false
 
 func configure(stats: TowerData, direction: Vector2) -> void:
-	data = stats
+	base_data = stats.duplicate()
+	data = stats.duplicate()
 	health = data.max_health
+	refresh_upgrades()
 	facing = direction
 	# 锁定后等待完整攻击间隔，不在刚落地时立即攻击。
 	cooldown = data.attack_interval
+
+func _ready() -> void:
+	var bus := get_node_or_null("/root/SignalBus")
+	if bus != null: bus.upgrade_purchased.connect(_on_upgrade)
+
+func _on_upgrade(_id: StringName, _tier: int) -> void:
+	refresh_upgrades()
+
+func refresh_upgrades() -> void:
+	if base_data == null: return
+	var ratio := health / data.max_health if data.max_health > 0 else 1.0
+	var shop := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Shop")
+	var m: Dictionary = shop.get_tower_upgrade_multipliers() if shop != null else {}
+	data.attack = base_data.attack * float(m.get("attack",1.0))
+	data.special_damage = base_data.special_damage * float(m.get("attack",1.0))
+	data.max_health = base_data.max_health * float(m.get("hp",1.0))
+	data.attack_interval = base_data.attack_interval / float(m.get("attack_speed",1.0)) / haste_multiplier
+	health = data.max_health * ratio
+	cooldown = minf(cooldown, data.attack_interval)
+
+func apply_haste(multiplier: float, duration: float) -> void:
+	haste_multiplier = maxf(haste_multiplier, multiplier)
+	haste_left = maxf(haste_left, duration)
+	refresh_upgrades()
 
 func in_range(point: Vector2) -> bool:
 	var offset := point - position
@@ -28,6 +57,8 @@ func in_range(point: Vector2) -> bool:
 			var forward := offset.dot(facing)
 			var side := absf(offset.dot(Vector2(-facing.y, facing.x)))
 			return forward >= -HALF_SIZE and side <= data.ray_width * 0.5
+		"D":
+			return absf(offset.x) <= 28.0 and absf(offset.y) <= 28.0
 		"C":
 			# 3×3 方格不是半径 90 的圆；以敌人中心判定。
 			return absf(offset.x) <= data.box_size.x * 0.5 and absf(offset.y) <= data.box_size.y * 0.5
@@ -35,7 +66,7 @@ func in_range(point: Vector2) -> bool:
 			return absf(offset.x) <= HALF_SIZE and absf(offset.y) <= HALF_SIZE
 
 func can_target(enemy: BattleEnemy) -> bool:
-	return is_instance_valid(enemy) and not enemy.dead and not enemy.data.invisible and in_range(enemy.position)
+	return is_instance_valid(enemy) and not enemy.dead and (not enemy.data.invisible or data.kind == "D") and in_range(enemy.position)
 
 func select_target() -> void:
 	target = null
@@ -50,6 +81,11 @@ func select_target() -> void:
 func _physics_process(delta: float) -> void:
 	if dead or data == null:
 		return
+	if haste_left > 0:
+		haste_left = maxf(0.0, haste_left-delta)
+		if haste_left == 0:
+			haste_multiplier = 1.0
+			refresh_upgrades()
 	flash = maxf(0.0, flash - delta)
 	if data.attack <= 0.0:
 		return
@@ -72,19 +108,19 @@ func attack_target() -> void:
 		return
 	last_hit = target.position - position
 	flash = 0.14
-	if data.kind == "C":
+	if data.kind in ["C", "D"]:
 		# 主目标只负责触发；范围内隐身单位同样受击，不逐个索敌。
 		# 未定口径的测试选择：不额外给主目标结算面板 1 点。
 		for enemy: BattleEnemy in enemy_source.call().duplicate():
 			if is_instance_valid(enemy) and not enemy.dead and in_range(enemy.position):
-				enemy.take_damage(data.special_damage, true)
+				enemy.take_damage(data.special_damage if data.kind == "C" else data.attack, data.kind == "C")
 	else:
 		target.take_damage(data.attack, false)
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, bypass_armor: bool = false) -> void:
 	if dead:
 		return
-	health = maxf(0.0, health - maxf(0.0, amount))
+	health = maxf(0.0, health - maxf(0.0, amount - (0.0 if bypass_armor else data.armor)))
 	queue_redraw()
 	if health <= 0.0:
 		dead = true
