@@ -158,8 +158,6 @@ theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 26
 text = "设置"
 flat = true
-disabled = true
-tooltip_text = "设置界面尚未实现"
 
 [node name="StartBox" type="CenterContainer" parent="BottomBar"]
 layout_mode = 1
