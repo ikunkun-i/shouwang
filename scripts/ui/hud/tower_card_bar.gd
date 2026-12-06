@@ -34,7 +34,7 @@ const CARDS_PATH := "res://data/cards/cards.json"
 const TOWER_ART_PATH := "res://scenes/battle/tower/art/tower_%s.png"
 
 ## 单张卡片的尺寸。1280 宽的基准下三张并排不挡中间战场。
-const CARD_SIZE := Vector2(148, 92)
+const CARD_SIZE := Vector2(168, 96)
 
 ## 当前选中的塔 id，空表示没选。
 var selected_tower_id: StringName = &""
@@ -127,7 +127,8 @@ func _make_card(tower: Dictionary) -> Button:
 	card.toggle_mode = false
 	card.tooltip_text = "%s（造价 %d）" % [display_name, cost]
 	card.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card.add_theme_font_size_override("font_size", 15)
+	card.text = ""
+	card.add_theme_font_size_override("font_size", 12)
 	card.pressed.connect(_on_card_pressed.bind(id))
 
 	# 卡面内部布局：左侧塔型缩略图，右侧塔名 + 费用。
@@ -135,14 +136,14 @@ func _make_card(tower: Dictionary) -> Button:
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_theme_constant_override("separation", 6)
+	hbox.add_theme_constant_override("separation", 4)
 	card.add_child(hbox)
 
 	var thumb := TextureRect.new()
 	thumb.texture = load(TOWER_ART_PATH % String(id).to_lower())
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	thumb.custom_minimum_size = Vector2(56, 76)
+	thumb.custom_minimum_size = Vector2(48, 72)
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(thumb)
 
@@ -155,7 +156,9 @@ func _make_card(tower: Dictionary) -> Button:
 	name_lbl.text = "%s · %s" % [String(id), display_name]
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_lbl.add_theme_font_size_override("font_size", 15)
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.clip_text = true
+	name_lbl.max_lines_visible = 1
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(name_lbl)
 
@@ -163,9 +166,24 @@ func _make_card(tower: Dictionary) -> Button:
 	cost_lbl.text = "◈ %d" % cost
 	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cost_lbl.add_theme_font_size_override("font_size", 13)
+	cost_lbl.add_theme_font_size_override("font_size", 12)
+	cost_lbl.clip_text = true
+	cost_lbl.max_lines_visible = 1
 	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(cost_lbl)
+
+	var state_lbl := Label.new()
+	state_lbl.name = "StateLabel"
+	state_lbl.text = ""
+	state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	state_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	state_lbl.add_theme_font_size_override("font_size", 11)
+	state_lbl.add_theme_color_override("font_color", Color(0.82, 0.86, 0.92, 1))
+	state_lbl.clip_text = true
+	state_lbl.max_lines_visible = 1
+	state_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(state_lbl)
+	card.set_meta(&"state_label", state_lbl)
 
 	return card
 
@@ -346,16 +364,17 @@ func _refresh_affordability(fee: int) -> void:
 		var cost := int(tower.get("cost", 0))
 		var unlocked := GameState.is_tower_unlocked(id)
 		card.disabled = not unlocked
+		var state_lbl := card.get_meta(&"state_label") as Label
 		if not unlocked:
-			card.text = "%s · %s\n商店解锁" % [id, tower.get("name", "?")]
+			if state_lbl != null: state_lbl.text = "商店解锁"
 			card.tooltip_text = "在关间商店购买该塔牌后解锁"
 			card.self_modulate = Color(0.6,0.6,0.65)
 			continue
-		card.text = "%s · %s\n%s" % [id, tower.get("name", "?"),
-			"塔牌免费 ×%d" % (_hand.get(id, []) as Array).size() if use_card_when_available and card_id_for(id) != &"" else "费用 %d" % cost]
+		var ticket := use_card_when_available and card_id_for(id) != &""
+		if state_lbl != null:
+			state_lbl.text = "塔牌免费 ×%d" % (_hand.get(id, []) as Array).size() if ticket else "费用 %d" % cost
 		# 有塔牌且开关打开时，这张卡这一局**不需要费用**就能建——
 		# 此时还按 fee < cost 压暗，就是在骗玩家「买不起」。
-		var ticket := use_card_when_available and card_id_for(id) != &""
 		var affordable := ticket or fee >= cost
 		# 买不起时压暗，但**不禁用按钮**：点了要能给出「费用不足」的反馈，
 		# 禁用按钮则连点击事件都没有，玩家只会觉得点了没反应。
@@ -410,3 +429,4 @@ func _read_towers() -> Array[Dictionary]:
 			continue
 		result.append(d)
 	return result
+
