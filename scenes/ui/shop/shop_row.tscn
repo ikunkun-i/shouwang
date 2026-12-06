@@ -5,9 +5,10 @@
 [ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="font_glow"]
 
 [node name="ShopRow" type="PanelContainer"]
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(0, 78)
 offset_right = 560.0
-offset_bottom = 64.0
+offset_bottom = 78.0
+clip_contents = true
 script = ExtResource("1_row")
 
 [node name="Margin" type="MarginContainer" parent="."]
@@ -34,6 +35,8 @@ mouse_filter = 2
 text = "项目名"
 theme_override_font_sizes/font_size = 17
 theme_override_font/font = ExtResource("font_glow")
+clip_text = true
+max_lines_visible = 1
 
 [node name="SubtitleLabel" type="Label" parent="Margin/Row/Column"]
 unique_name_in_owner = true
@@ -43,6 +46,8 @@ text = "说明"
 theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
 theme_override_font_sizes/font_size = 13
 autowrap_mode = 2
+clip_text = true
+max_lines_visible = 2
 
 [node name="PriceLabel" type="Label" parent="Margin/Row"]
 unique_name_in_owner = true
