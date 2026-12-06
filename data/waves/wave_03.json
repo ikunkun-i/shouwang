@@ -39,14 +39,6 @@
       "count": 1,
       "enemy_id": "C",
       "interval": 3.0,
-      "path_id": "path_2",
-      "route_variant": "",
-      "start_delay": 7.5
-    },
-    {
-      "count": 1,
-      "enemy_id": "C",
-      "interval": 3.0,
       "path_id": "path_3",
       "route_variant": "",
       "start_delay": 11.1

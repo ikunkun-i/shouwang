@@ -2,5 +2,5 @@
 [ext_resource type="Script" path="res://scripts/data/wave_data.gd" id="1"]
 [resource]
 script = ExtResource("1")
-entries = Array[Dictionary]([{"kind": "A", "route": 0, "variant": "", "count": 2, "interval": 2.45, "start": 1.2}, {"kind": "A", "route": 1, "variant": "", "count": 2, "interval": 2.45, "start": 2.7}, {"kind": "A", "route": 2, "variant": "", "count": 2, "interval": 2.45, "start": 4.5}])
-delay_after_wave = 2.0
+entries = Array[Dictionary]([{"kind": "A", "route": 0, "variant": "", "count": 2, "interval": 3.675, "start": 1.8}, {"kind": "A", "route": 1, "variant": "", "count": 2, "interval": 3.675, "start": 4.05}, {"kind": "A", "route": 2, "variant": "", "count": 2, "interval": 3.675, "start": 6.75}])
+delay_after_wave = 3.0
