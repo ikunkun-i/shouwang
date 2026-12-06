@@ -65,16 +65,10 @@ const SETTINGS_PANEL_SCENE := "res://scenes/ui/panels/settings_panel.tscn"
 ## 不值得拿整个流程层去赌。
 const LEVEL_TABLE_PATH := "res://scripts/battle_level_table.gd"
 
-## Boss 关的战斗曲（BGM-05，148 秒）。
-##
-## 判据是「这一关是不是 Boss 遭遇」，不是「是不是最后一关」。
-## 为什么：关数会变。2026-12-06 之前 total_stations 还是 3 的时候，
-## 「最后一关」= 第 3 站，Boss 曲就落在了第 3 站上——玩家听到的是
-## 「第三关就放 Boss 曲」。改成按 encounter_type 判之后，加多少关都不会滑。
-const BOSS_STATION_BGM := &"BGM-05"
-
-## 通关滚动字幕的曲子：接着放 Boss 关那一首，中间不再换曲。
-## 字幕滚完正好收在这首曲子最安静的地方，比另起一首干净。
+## 通关滚动字幕的曲子：用原来最终 Boss 那一首（BGM-05，148 秒）。
+## 2026-12-06 22:15 起，Boss 战本身改用普通战斗曲（BGM-03），
+## 这首就只在片尾出现——Boss 战那几分钟不再提前把它用掉，
+## 玩家在字幕里第一次听完整，收尾反而更完整。
 const CREDITS_BGM := &"BGM-05"
 
 ## 界面 → 背景音乐 ID（ID 见 docs/音效需求清单.md，文件是 assets/audio/bgm/bgm_0X.ogg）。
@@ -92,6 +86,9 @@ const SCREEN_BGM := {
 	Screen.DECK_SELECT: &"BGM-02",
 	# 战前情报与战斗共用 BGM-03：情报是「马上要打了」的准备段，
 	# 这里换一首再换回来，等于把同一场战斗切成两段，反而打断情绪。
+	# 四站全用这一首——包括第 4 站的 Boss 战：2026-12-06 22:15 起，
+	# 原来那首专属 Boss 曲挪去做通关字幕，Boss 战与前三站保持同一条战斗线，
+	# 免得玩家在第二、三站就听过「最终曲」，打 Boss 时已经没有新鲜感。
 	Screen.BRIEF: &"BGM-03",
 	Screen.BATTLE: &"BGM-03",
 	Screen.RESULT: &"BGM-02",
@@ -342,11 +339,6 @@ func _switch_bgm_for(screen: Screen) -> void:
 	var track: StringName = SCREEN_BGM.get(screen, &"")
 	if track == &"":
 		return
-	# Boss 关换曲：战斗与战前情报都算（两者共用 BGM-03），
-	# 否则 Boss 关会「情报屏放普通曲 → 一进战斗立刻换成 Boss 曲」，
-	# 中间那一下切换正好落在玩家最紧张的时候。
-	if (screen == Screen.BATTLE or screen == Screen.BRIEF) and _is_boss_station():
-		track = BOSS_STATION_BGM
 	# 目标曲没有素材时把上一首停掉。
 	# play_bgm 找不到 stream 只返回 false、什么都不做，于是「从战斗回主菜单、
 	# 但主菜单曲还没交」会出现战斗曲继续在主菜单上放着——玩家听到的是错的曲子，
@@ -377,13 +369,10 @@ func _is_final_station() -> bool:
 ## 当前这一关是不是 Boss 遭遇。问关卡表，不自己推「第几关之后是 Boss」——
 ## 那是关卡表的事，改表就该自动跟上。
 ##
-## 先判「是不是最后一关」再问表，有两个原因：
-## ① 关卡表的 entry_for() 会真的 load 整关场景去读基地坐标，非最后一关白跑一趟，
-##    还会因为美术资源缺失刷一屏错误；这一层挡掉，普通关一次都不问。
-## ② 就算 total_stations 被别人改错（2026-12-06 之前就是 3，导致 Boss 曲落到第 3 站），
-##    问表这一步也会给出「不是 Boss」，曲子不会跟着错。
-##
-## 问到的结果按关号缓存：同一关的战前情报与战斗各问一次，没必要 load 两遍。
+## 2026-12-06 22:15 起 BGM 不再用它（四站战斗统一放 BGM-03），但结算面板的
+## 文案、以及将来真给 Boss 配专属曲时都要靠它，所以留着。
+## 先判「是不是最后一关」再问表：entry_for() 会真的 load 整关场景去读基地坐标，
+## 非最后一关白跑一趟，还会因为美术资源缺失刷一屏错误。
 func _is_boss_station() -> bool:
 	if not _is_final_station():
 		return false
