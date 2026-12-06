@@ -33,9 +33,11 @@ static func enemy_draw(canvas: CanvasItem, kind: String, foot: Vector2, unit: fl
 	canvas.draw_set_transform(foot,0,Vector2(1,0.32))
 	canvas.draw_circle(Vector2.ZERO,9*unit,Color(0.02,0.03,0.04,0.28*tint.a))
 	canvas.draw_set_transform(Vector2.ZERO)
-	var rect := Rect2(foot-Vector2(size.x/2,size.y*0.85),size)
-	if left: rect.position.x+=rect.size.x; rect.size.x=-rect.size.x
+	# Mirror around the feet, not the Rect2 origin: keeps hitbox/shadow aligned.
+	canvas.draw_set_transform(foot,0,Vector2(-1 if left else 1,1))
+	var rect := Rect2(-Vector2(size.x/2,size.y*0.85),size)
 	canvas.draw_texture_rect(enemy_frame(kind,frame),rect,false,tint)
+	canvas.draw_set_transform(Vector2.ZERO)
 static func death(unit: Node2D, is_tower: bool) -> void:
 	if not is_instance_valid(unit.get_parent()): return
 	var ghost: Node2D = load("res://scripts/combat_remains.gd").new()

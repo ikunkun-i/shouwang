@@ -20,7 +20,7 @@ static func get_level(station_index: int, art: bool = false) -> Dictionary:
 	var result := {"station_index": station_index, "label": "I-1-%d" % number,
 		"preview_scene": packed, "track_scene": load("res://scenes/battle/track/level_i_1_%d%s.tscn" % [number, "_art" if art else ""]),
 		"battlefield_transform": field.transform, "base_positions": positions,
-		"art_version": "latest-2026-12-05" if art else "whitebox",
+		"art_version": "complete-art-animation-2026-12-06" if art else "whitebox",
 		"presentation_script": load("res://scenes/battle/track/latest_map_view.gd") if art else null,
 		"waves": waves, "paths": path_mapping(station_index)}
 	template.free()
@@ -43,7 +43,7 @@ static func configured_base_points() -> int:
 ## 第四关使用独立Boss控制器和显示投影，不能当作普通WaveDirector装配。
 ## P3可使用preview_scene独立入口，或按director_script和boss_config接线；不推进流程。
 static func boss_level() -> Dictionary:
-	return {"station_index":3, "art_version":"latest-2026-12-05", "label":"I-1-4 / Boss 最新美术风格",
+	return {"station_index":3, "art_version":"complete-art-animation-2026-12-06", "label":"I-1-4 / Boss 完整关卡美术动作版",
 		"preview_scene":load("res://scenes/battle/battle_level_4.tscn"),
 		"track_scene":load("res://scenes/battle/track/level_i_1_4.tscn"),
 		"director_script":load("res://scenes/battle/enemy/boss_director.gd"),

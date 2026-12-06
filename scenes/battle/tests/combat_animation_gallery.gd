@@ -11,13 +11,13 @@ class Gallery extends Node2D:
 		var phase := int(time)%6
 		var labels := ["待机","行走","攻击准备","攻击","受击","死亡"]
 		draw_string(font,Vector2(40,90),labels[phase],HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color("9bd8e8"))
-		for i in range(5):
-			var kind: String = ["A","B","C","N","Boss"][i]
-			var frame: int = [int(time*2)%2,2+int(time*7)%4,6,7+int(time*4)%2,9,10+int(fmod(time,1.0)>0.3)][phase]
-			CombatArt.enemy_draw(self,kind,Vector2(140+i*245,350),3.2 if i<4 else 2.8,frame,false)
-			draw_string(font,Vector2(65+i*245,390),["裂甲掠夺者","脉冲枪手","幽影潜袭者","星际忍者","海盗头领"][i],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
-		draw_string(font,Vector2(55,510),"每名敌人：12 帧透明图集 / 待机、行走、攻击、受击、死亡",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("aabfca"))
-		draw_string(font,Vector2(55,555),"游戏内：行走跟随位移，攻击跟随实际结算，死亡动画不延迟清场。",HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("aabfca"))
+		for row in range(2):
+			draw_string(font,Vector2(30,145+row*285),"右向 →" if row==0 else "← 左向镜像",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("9bd8e8"))
+			for i in range(5):
+				var kind: String = ["A","B","C","N","Boss"][i]
+				var frame: int = [int(time*2)%2,2+int(time*7)%4,6,7+int(time*4)%2,9,10+int(fmod(time,1.0)>0.3)][phase]
+				CombatArt.enemy_draw(self,kind,Vector2(140+i*245,330+row*285),2.8 if i<4 else 2.4,frame,row==1)
+				draw_string(font,Vector2(65+i*245,365+row*285),["裂甲掠夺者","脉冲枪手","幽影潜袭者","星际忍者","海盗头领"][i],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
 	var gallery := Gallery.new()

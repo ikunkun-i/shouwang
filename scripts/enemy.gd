@@ -36,6 +36,7 @@ func configure(stats: EnemyData, route: int, route_track: BattleTrack, variant: 
 	route_variant = variant
 	track = route_track
 	position = track.sample(route_id, 0.0, route_variant)
+	art_left = track.direction_at(route_id,0.0,route_variant).x<0
 	cooldown = data.attack_interval
 
 func remaining_distance() -> float:
