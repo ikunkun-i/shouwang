@@ -64,8 +64,10 @@ const SETTINGS_PANEL_SCENE := "res://scenes/ui/panels/settings_panel.tscn"
 ## 散在五个界面自己的 _ready 里，将来加一屏就会忘一处。放在流程层，
 ## 加界面时只在 SCENES 和这张表各加一行。
 ##
-## 结算与商店共用 BGM-04：这两屏是同一段「打完这一关、清点战利品」的节奏，
-## 中间换一次曲会让玩家觉得又开了一局。
+## 选牌组、结算、商店三屏共用 BGM-02：2026-12-06 音效负责人只交了《Shop BGM》，
+## 并明确说选牌组也用这一首。原本这几屏各有一首专用曲（BGM-02 / BGM-04），
+## BGM-04 始终没到，已取消该编号，三屏并成一首——反正它们本来就是同一段
+## 「还没开打、在算账」的节奏，中间换曲只会让玩家觉得又开了一局。
 const SCREEN_BGM := {
 	Screen.MAIN_MENU: &"BGM-01",
 	Screen.DECK_SELECT: &"BGM-02",
@@ -73,11 +75,13 @@ const SCREEN_BGM := {
 	# 这里换一首再换回来，等于把同一场战斗切成两段，反而打断情绪。
 	Screen.BRIEF: &"BGM-03",
 	Screen.BATTLE: &"BGM-03",
-	Screen.RESULT: &"BGM-04",
-	Screen.SHOP: &"BGM-04",
+	Screen.RESULT: &"BGM-02",
+	Screen.SHOP: &"BGM-02",
 }
 
-## 最后一关换成变体曲 BGM-05（清单第 3 节：同长同调性，直接切不用淡出重来）。
+## 最后一关换成《终局》BGM-05（音效负责人 2026-12-06 交的，148 秒）。
+## 制作人名单的滚动字幕要不要做还没定；真做的时候接着放这一首，
+## 不要再起一首新的——切换点会落在字幕最安静的地方，反而好听。
 const FINAL_STATION_BGM := &"BGM-05"
 
 ## 当前界面。
