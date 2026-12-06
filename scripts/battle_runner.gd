@@ -94,6 +94,10 @@ var _guide: CanvasLayer = null
 
 ## 当前玩家在塔牌栏选中的塔型；空 StringName 表示没选。
 var _pending_tower: StringName = &""
+## 这一次建造该消耗哪张塔牌；空 = 走普通建造、扣费用。
+## 由塔牌栏的 build_mode_changed 决定（有牌且开关打开才非空），
+## 装配器自己不判断——「哪张牌付」是界面的事，「这张牌能不能付」是 P2 的事。
+var _pending_card: StringName = &""
 var _finished := false
 
 ## 上一次采样时每座塔的 muzzle 闪光值、每个敌人的受击闪光值，键是实例 id。
@@ -746,13 +750,41 @@ func _bind_card_bar() -> void:
 		_card_bar.connect(&"tower_card_selected", _on_tower_card_selected)
 	if _card_bar.has_signal(&"tower_card_cleared"):
 		_card_bar.connect(&"tower_card_cleared", _on_tower_card_cleared)
+	# 「这次建造用塔牌还是花费用」也是界面内部信号。装配器只收结论，
+	# 不自己去数手牌——数牌要读 GameState.deck 再映射塔型，那是界面一遍就够的事。
+	if _card_bar.has_signal(&"build_mode_changed"):
+		_card_bar.connect(&"build_mode_changed", _on_build_mode_changed)
+	_resync_pending_card()
+
+
+## 向塔牌栏重新问一次「当前塔型该用哪张牌付」。
+##
+## 单点真相在界面里（它读 GameState.deck 判有没有牌、开关开没开），
+## 装配器只是把结论记下来传给 P1。下面三处会主动重问：
+## 绑定时、换塔型时、以及一次建造成功/被拒之后——牌可能刚被消耗掉。
+func _resync_pending_card() -> void:
+	if _card_bar == null or not _card_bar.has_method(&"card_id_for"):
+		_pending_card = &""
+		return
+	var use_card: bool = bool(_card_bar.get(&"use_card_when_available"))
+	if not use_card:
+		_pending_card = &""
+		return
+	_pending_card = StringName(_card_bar.call(&"card_id_for", _pending_tower))
+
+
+## 界面切换了「用塔牌 / 花费用」。信号里带的是界面当下的完整状态，
+## 直接采用，不再自己交叉判断——两处各判一次就会出现界面说免费、装配器扣费。
+func _on_build_mode_changed(use_card: bool, card_id: StringName) -> void:
+	_pending_card = card_id if use_card else &""
+	_refresh_build_hint()
 
 
 func _on_tower_card_selected(tower_id: StringName) -> void:
 	_pending_tower = tower_id
-	var cost := _tower_cost(tower_id)
-	_poke_feedback("已选 %s 型塔 · 造价 %d · 点地面放置" % [_tower_name(tower_id), cost],
-			Color(0.75, 0.83, 0.92, 1.0))
+	# 换塔型之后要重新问界面「这一型有没有牌」，不能沿用上一次的牌。
+	_resync_pending_card()
+	_refresh_build_hint()
 	# 清单 SFX-BUILD-01「进入建造模式」：定位提示，不是确认音。
 	# 挂在「选中塔牌」这一下，因为这就是玩家进入建造模式的动作。
 	var audio = _audio_node()
@@ -760,8 +792,26 @@ func _on_tower_card_selected(tower_id: StringName) -> void:
 		audio.call("play", &"SFX-BUILD-01")
 
 
+## 状态行（建造提示）要跟着「这次花不花费用」变：
+## 有免费券却还写着「造价 30」，玩家会以为扣费没生效。
+func _refresh_build_hint() -> void:
+	if _pending_tower == &"":
+		return
+	_poke_feedback(_build_hint_text(_pending_tower), Color(0.75, 0.83, 0.92, 1.0))
+
+
+func _build_hint_text(tower_id: StringName) -> String:
+	var name_text := _tower_name(tower_id)
+	if _pending_card != &"":
+		return "已选 %s 型塔 · 消耗塔牌 %s，不扣费用 · 点地面放置" % [
+			name_text, String(_pending_card),
+		]
+	return "已选 %s 型塔 · 造价 %d · 点地面放置" % [name_text, _tower_cost(tower_id)]
+
+
 func _on_tower_card_cleared() -> void:
 	_pending_tower = &""
+	_pending_card = &""
 	_clear_feedback_highlight()
 
 
@@ -960,9 +1010,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var point: Vector2 = track.slots[slot]
 
-	# 真正的位置合法性、扣费、建塔全部在 P1/P2 里完成，这里只发起。
-	# 失败时 build.placement_result 会发 changed，由 _on_placement_result 显示原因。
-	build.try_build(point, stats)
+	# 真正的位置合法性、扣费/扣牌、建塔全部在 P1/P2 里完成，这里只发起。
+	# 第三个参数是「本次用哪张塔牌付」：非空时 P1 转给 P2 的 debit_with_card()，
+	# 走 consume_tower_card() 消耗牌、不扣费用；空串则维持原来的扣费用路径。
+	# 这里**不自己判断手里还有没有这张牌**：牌可能在选塔之后、点地之前被别的
+	# 入口用掉（技能牌、另一座塔），只有 P2 的 consume_tower_card() 那一刻的
+	# 判定是准的。P1 一旦拒绝，placement_result 会带 reason 回来，由下面显示。
+	build.try_build(point, stats, _pending_card)
+	get_viewport().set_input_as_handled()
 	get_viewport().set_input_as_handled()
 
 
@@ -981,9 +1036,22 @@ func _on_placement_result() -> void:
 	if reason == &"":
 		# 成功：P1 已经把塔建好并发过 tower_built，这里只清高亮。
 		fb.clear_highlight()
+		# 用塔牌建的话，这一下牌已经没了，要立刻把「这次用什么付」重新问一次界面。
+		# 不刷新的话：手里只剩一张 tower_A，建完第一座塔后 _pending_card 还指着它，
+		# 玩家点第二下会拿一张已经不存在的牌去 P2 那里，得到「牌已不可用」——
+		# 一次本可以走费用的建造被白白拦掉。
+		_resync_pending_card()
 		return
 
 	if reason == &"payment_rejected":
+		if _pending_card != &"":
+			# 带牌来却被拒：不是没钱，是这张牌在这期间不能用了（被别处消耗 / 不是这一型）。
+			# 说成「费用不足」会把玩家引到错的方向——他去看费用永远看不出问题。
+			_play_placement_denied(reason)
+			_show_slot(fb, slot, point, "illegal")
+			fb.flash("这张塔牌已不可用，请重新选塔", Color(0.94, 0.62, 0.55, 1.0))
+			_resync_pending_card()
+			return
 		# 钱不够是 P2 拒绝的（P2 已经发过 fee_insufficient），
 		# 这里补一条带塔型的说明，避免「点了没反应」。
 		# 声音不用补：P2 的 fee_insufficient 已经让 audio_feedback 播了 SFX-ECO-04。

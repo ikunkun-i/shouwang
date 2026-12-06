@@ -6,10 +6,9 @@ extends Control
 ##    数值归 P2，写死一份就等于在两个地方各有一份造价，改一处必然对不上。
 ## 2. 能不能买得起，用 GameState.fee 判断；费用变了靠 SignalBus.fee_changed 刷新，
 ##    不在 _process 里轮询。
-## 3. 「选中了哪种塔」这件事必须传出去，但 SignalBus 的 10 个信号里没有它，
-##    且已冻结。所以这里发的是**本控件自己的信号**（只在本 UI 内部用），
-##    由 P1 的 build_system 主动连接或读 selected_tower_id。
-##    这不是新增跨域接口，但仍需要 P1 接一下——已列入交付说明的「需要配合的接口」。
+## 3. 「选中了哪种塔」这件事必须传出去，但 SignalBus 的信号里没有它，且已冻结。
+##    所以这里发的是**本控件自己的信号**（只在本 UI 内部用），
+##    由 P3 的战斗装配器 battle_runner.gd 连接（P1 从不读 selected_tower_id）。
 ## 4. 本局没解锁的塔不出现在栏里。unlocked_towers 只有 P2 能写，这里只读；
 ##    商店买到塔牌会解锁新塔型，靠 SignalBus.tower_unlocked 当场补牌。
 
@@ -20,13 +19,31 @@ signal tower_card_selected(tower_id: StringName)
 ## 玩家取消了选择（再点一次同一张、或右键）。
 signal tower_card_cleared()
 
+## 玩家切换了「用塔牌免费建 / 花费用建」。card_id 非空 = 本次建造消耗这张牌。
+## 装配器拿它去设置 _pending_card，玩家改主意时不用重新选一次塔。
+signal build_mode_changed(use_card: bool, card_id: StringName)
+
 const TOWERS_PATH := "res://data/towers/towers.json"
+
+## 塔牌卡面（data/cards/cards.json 的 tower_cards）里 kind/card 之间的关系：
+## 卡牌的 tower_type 是塔型（"A"/"B"/"C"），卡牌的 id 是 "tower_A"。两者不是一回事，
+## 混用会让 consume_tower_card() 报「%s 不能建 %s 塔」。
+const CARDS_PATH := "res://data/cards/cards.json"
 
 ## 单张卡片的尺寸。1280 宽的基准下三张并排不挡中间战场。
 const CARD_SIZE := Vector2(148, 92)
 
-## 当前选中的塔 id，空表示没选。P1 可直接读这个变量。
+## 当前选中的塔 id，空表示没选。
 var selected_tower_id: StringName = &""
+
+## 玩家是否选择「有塔牌就用塔牌免费建」。默认开——塔牌不进费用体系，
+## 攥着不打等于白买，默认该是替玩家省钱的那一边。
+## 关掉之后走普通建造（扣费用），给「想留着牌、这关先花钱」的玩家一条路。
+var use_card_when_available: bool = true
+
+## tower_type -> Array[StringName]，手里每种塔型有几张牌、分别是哪几张。
+## 每帧重算太浪费，改为在 card_added / card_removed / 选中变化时刷新。
+var _hand: Dictionary = {}
 
 ## 从 JSON 读到的塔定义，按文件顺序。
 var _towers: Array[Dictionary] = []
@@ -34,6 +51,8 @@ var _towers: Array[Dictionary] = []
 var _cards: Dictionary = {}
 
 @onready var _cards_row: HBoxContainer = %CardsRow
+@onready var _use_card_toggle: CheckButton = %UseCardToggle
+@onready var _mode_label: Label = %ModeLabel
 
 
 func _ready() -> void:
@@ -42,15 +61,25 @@ func _ready() -> void:
 	if _towers.is_empty():
 		# 读不到数据时不要留一个空栏假装正常：这多半是 JSON 被改坏了。
 		push_error("TowerCardBar: %s 没读到任何塔，塔牌栏为空" % TOWERS_PATH)
+		_use_card_toggle.visible = false
+		_mode_label.visible = false
 		return
 
 	_build_unlocked_cards()
+	_refresh_hand()
 
 	# 余额变化就重刷「买得起/买不起」，因为费用是战斗内唯一会动的资源。
 	SignalBus.fee_changed.connect(_on_fee_changed)
 	# 商店买到塔牌 = 解锁该塔型，当场把卡补进来。
 	SignalBus.tower_unlocked.connect(_on_tower_unlocked)
+	# 手牌增减要重算「这张塔牌能不能免费建」。
+	SignalBus.card_added.connect(_on_hand_changed)
+	SignalBus.card_removed.connect(_on_card_removed)
+
+	_use_card_toggle.button_pressed = use_card_when_available
+	_use_card_toggle.toggled.connect(_on_use_card_toggled)
 	_refresh_affordability(GameState.fee)
+	_refresh_mode_row()
 
 
 ## 按本局已解锁的塔型铺卡。unlocked_towers 由 P2 的 Settlement.start_run 填入，
@@ -119,11 +148,16 @@ func _make_card(tower: Dictionary) -> Button:
 func _on_card_pressed(tower_id: StringName) -> void:
 	# 先判钱。钱不够时**不进入选中态**，只闪一条「费用不足」。
 	#
-	# 为什么不是在选中之后由 P1 拒绝：selected_tower_id 是 P1 会读的状态，
-	# 带着一个买不起的塔进建造模式，P1 的 build_system 只按「格子是否可建」判断，
-	# 会把格子判成合法并亮绿灯，玩家点下去才发现建不了——两处提示互相矛盾。
+	# 为什么不是在选中之后由 P1 拒绝：带着一个买不起的塔进建造模式，
+	# P1 的 build_system 只按「格子是否可建」判断，会把格子判成合法并亮绿灯，
+	# 玩家点下去才发现建不了——两处提示互相矛盾。
 	# 所以这道坎必须卡在选中之前，而它不依赖 P1 任何东西，纯 P3 侧就能做完。
-	if GameState.fee < _cost_of(tower_id):
+	#
+	# 例外：手里正好有这张塔牌、且开关打开时，建造不花费用，
+	# 这时余额不足根本不该拦——否则玩家明明有免费券却被告知「费用不足」。
+	var card_id := card_id_for(tower_id)
+	var will_be_free := use_card_when_available and card_id != &""
+	if not will_be_free and GameState.fee < _cost_of(tower_id):
 		_notify_insufficient(_cost_of(tower_id))
 		return
 
@@ -132,12 +166,113 @@ func _on_card_pressed(tower_id: StringName) -> void:
 	if selected_tower_id == tower_id:
 		selected_tower_id = &""
 		_refresh_selection_visual()
+		_refresh_mode_row()
 		tower_card_cleared.emit()
 		return
 
 	selected_tower_id = tower_id
 	_refresh_selection_visual()
+	_refresh_mode_row()
 	tower_card_selected.emit(tower_id)
+	# 选中之后立刻把「这次用什么付」告诉装配器一次，
+	# 免得玩家只切换了塔型而没动开关时，_pending_card 还停在上一次的牌上。
+	_emit_mode()
+
+
+## 切换「用塔牌免费建 / 花费用建」。切换本身不改选中状态，
+## 玩家可能先选塔再想清楚这关要不要花牌。
+func _on_use_card_toggled(on: bool) -> void:
+	use_card_when_available = on
+	# 关掉开关时如果当前塔型已经买不起了，要立刻给反馈——
+	# 否则玩家看着绿框点下去才被告知没钱，和上面那道坎的初衷相反。
+	if not on and selected_tower_id != &"" and GameState.fee < _cost_of(selected_tower_id):
+		_notify_insufficient(_cost_of(selected_tower_id))
+	_refresh_mode_row()
+	_emit_mode()
+
+
+func _emit_mode() -> void:
+	# 关掉开关时把 card_id 传空，而不是「如果打开会用的那张」：
+	# 这个信号的语义是「这次建造打算怎么付」，关掉就是不走牌，
+	# 传一个非空的卡 id 只会让调用方多写一次判断，迟早有人漏。
+	build_mode_changed.emit(
+		use_card_when_available,
+		card_id_for(selected_tower_id) if use_card_when_available else &"",
+	)
+
+
+## 当前该用哪张牌付。没有牌、或开关关着，返回空。
+## 只在本 UI 内判断，真实能不能消耗由 P2 的 consume_tower_card() 说了算。
+func card_id_for(tower_type: StringName) -> StringName:
+	if tower_type == &"":
+		return &""
+	var ids: Array = _hand.get(tower_type, [])
+	if ids.is_empty():
+		return &""
+	return StringName(ids[0])
+
+
+## 手里每种塔型各几张牌。读 GameState.deck（唯一可写的入口在 P2），
+## 再用 Cards 的卡面把「卡牌 id」映射回「塔型」——deck 里存的是 card id。
+func _refresh_hand() -> void:
+	_hand.clear()
+	for card_id in GameState.deck:
+		var view: Dictionary = Cards.get_card_view(card_id)
+		if view.is_empty():
+			continue
+		if String(view.get("kind", "")) != "tower":
+			continue
+		# get_card_view() 不返回 tower_type，只能回原表里取。
+		var card: Dictionary = Cards.get_card(card_id)
+		var tower_type := StringName(card.get("tower_type", ""))
+		if tower_type == &"":
+			continue
+		if not _hand.has(tower_type):
+			_hand[tower_type] = []
+		(_hand[tower_type] as Array).append(card_id)
+
+
+func _on_hand_changed(_card_id: StringName) -> void:
+	_refresh_hand()
+	_refresh_selection_visual()
+	_refresh_affordability(GameState.fee)
+	_refresh_mode_row()
+
+
+# card_removed 带 refund 参数，单独接一个，不然参数个数对不上会报错。
+func _on_card_removed(_card_id: StringName, _refund: int) -> void:
+	_on_hand_changed(_card_id)
+
+
+## 刷新卡片底部那一行：显示「这张塔牌有没有牌、这次是免费还是花费用」。
+## 为什么要有这一行：玩家分不清「我现在点下去是扣钱还是扣牌」，
+## 只看卡片本身是看不出来的——同一张卡两种付法外观一样。
+func _refresh_mode_row() -> void:
+	var count_total := 0
+	for ids in _hand.values():
+		count_total += (ids as Array).size()
+
+	if count_total <= 0:
+		# 一张塔牌都没有：开关没有意义，藏起来比留一个永远无效的勾选框好。
+		_use_card_toggle.visible = false
+		_mode_label.text = "手里没有塔牌 · 建造扣费用"
+		return
+
+	_use_card_toggle.visible = true
+	if selected_tower_id == &"":
+		_mode_label.text = "手里有 %d 张塔牌 · 选中一座塔后生效" % count_total
+		return
+
+	var card_id := card_id_for(selected_tower_id)
+	if not use_card_when_available:
+		_mode_label.text = "本次建造将扣费用 %d" % _cost_of(selected_tower_id)
+	elif card_id != &"":
+		_mode_label.text = "本次建造消耗塔牌 %s，不扣费用" % String(card_id)
+	else:
+		# 手里有牌但没有这一种的牌：说清是「缺这种」，不是「开关没生效」。
+		_mode_label.text = "手里没有 %s 型塔牌 · 本次扣费用 %d" % [
+			String(selected_tower_id), _cost_of(selected_tower_id),
+		]
 
 
 ## 弹「费用不足」。走的是建造反馈层，和 P1 扣费失败时弹的是同一个控件、同一句文案，
@@ -183,12 +318,18 @@ func _refresh_affordability(fee: int) -> void:
 			continue
 		var card: Button = _cards[id]
 		var cost := int(tower.get("cost", 0))
-		var affordable := fee >= cost
+		# 有塔牌且开关打开时，这张卡这一局**不需要费用**就能建——
+		# 此时还按 fee < cost 压暗，就是在骗玩家「买不起」。
+		var ticket := use_card_when_available and card_id_for(id) != &""
+		var affordable := ticket or fee >= cost
 		# 买不起时压暗，但**不禁用按钮**：点了要能给出「费用不足」的反馈，
 		# 禁用按钮则连点击事件都没有，玩家只会觉得点了没反应。
 		card.self_modulate = Color(1, 1, 1, 1) if affordable else Color(0.55, 0.55, 0.6, 1)
 		# 费用不够时把差价写进 tooltip，玩家不用自己减。
-		if affordable:
+		# 有免费券时写清是「用牌」，不然玩家会疑惑为什么这张没被压暗。
+		if ticket:
+			card.tooltip_text = "%s（有塔牌：本次免费建造，不扣费用）" % String(tower.get("name", "?"))
+		elif affordable:
 			card.tooltip_text = "%s（造价 %d）" % [String(tower.get("name", "?")), cost]
 		else:
 			card.tooltip_text = "%s（造价 %d，还差 %d）" % [
