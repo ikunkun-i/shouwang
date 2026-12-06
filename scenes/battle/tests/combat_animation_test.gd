@@ -7,6 +7,7 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
 	for kind in ["A","B","C","N","Boss"]:
+		check(CombatArt.enemy_frame(kind,0).get_image().get_pixel(0,0).a<0.1,"transparent background "+kind)
 		for i in range(12):
 			var tex := CombatArt.enemy_frame(kind,i)
 			check(tex!=null and tex.get_image().get_used_rect().has_area(),"nonempty %s frame %d" % [kind,i])

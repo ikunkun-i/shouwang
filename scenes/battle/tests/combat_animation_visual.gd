@@ -20,6 +20,16 @@ func run() -> void:
 		await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("/tmp/shouwang-animation-level%d.png" % level)
+		if level==4:
+			var victim: BattleEnemy = battle.director.live_enemies().back()
+			victim.take_damage(100000,true)
+			battle.build.live_towers()[0].take_damage(100000,true)
+			await process_frame
+			for ghost in get_nodes_in_group("combat_remains"): ghost.age = 0.4
+			battle.view.queue_redraw()
+			await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("/tmp/shouwang-animation-death.png")
 		battle.queue_free()
 		await process_frame
 	quit()
