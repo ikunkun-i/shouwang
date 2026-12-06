@@ -220,3 +220,19 @@ func _ensure_bus(bus_name: String) -> void:
 func _fade_start_db(target_db: float) -> float:
 	# 目标本来就比 -60 还小（几乎静音）时，从 0 开始反而会先响一下。
 	return -60.0 if target_db > -60.0 else 0.0
+
+
+func _exit_tree() -> void:
+	shutdown()
+
+
+func shutdown() -> void:
+	# Release playback references before AudioServer shuts down.
+	if _bgm_tween != null and _bgm_tween.is_valid(): _bgm_tween.kill()
+	if _amb_tween != null and _amb_tween.is_valid(): _amb_tween.kill()
+	for player in _sfx_players + _bgm_players + [_amb_player]:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	_bgm_stream = null
+	_amb_stream = null

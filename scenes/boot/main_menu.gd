@@ -111,4 +111,4 @@ func _on_settings_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	# 直接退出。当前阶段没有需要落盘的进度，GameState 随进程结束丢弃是预期行为。
-	get_tree().quit()
+	Flow.quit_game()
