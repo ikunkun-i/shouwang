@@ -398,8 +398,15 @@ static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Arr
 		errors.append("kill_reward.min_reward 必须小于 max_reward")
 
 	var list := JsonConfig.get_array(enemies, "enemies")
-	if list.size() != 3:
-		warnings.append("enemies 现有 %d 种，策划案拍板为 3 种" % list.size())
+	var ids: Array[String] = []
+	for entry in list:
+		if typeof(entry) == TYPE_DICTIONARY:
+			ids.append(String(entry.get("id", "")))
+	var has_boss := ids.has("Boss")
+	# 2026-12-06 主策划新增星际忍者；仅扩展目录校验，不改变奖励公式。
+	var ordinary_count := 4 if ids.has("N") else 3
+	if list.size() != ordinary_count + (1 if has_boss else 0):
+		warnings.append("enemies 数量与 A/B/C/N + 可选 Boss 目录不符")
 	var seen: Array[String] = []
 	var rewards: Dictionary = {}
 	for entry in list:
@@ -414,8 +421,8 @@ static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Arr
 		if seen.has(enemy_id):
 			errors.append("敌人 id 重复：%s" % enemy_id)
 		seen.append(enemy_id)
-		if not ["A", "B", "C"].has(enemy_id):
-			warnings.append("未知敌人类型 %s（策划案只有 A/B/C）" % enemy_id)
+		if not ["A", "B", "C", "N", "Boss"].has(enemy_id):
+			warnings.append("未知敌人类型 %s（支持 A/B/C/N + Boss）" % enemy_id)
 		if float(enemy.get("hp", 0.0)) <= 0.0:
 			errors.append("敌人 %s 的 hp 必须为正" % enemy_id)
 
@@ -426,7 +433,7 @@ static func _check_enemies(enemies: Dictionary, economy: Dictionary, errors: Arr
 			warnings.append("auto 模式会忽略敌人 %s 手填的 reward_fee=%d；要覆盖请把 mode 改成 auto_with_override" % [enemy_id, declared])
 		var reward := KillReward.resolve(enemy, reward_cfg)
 		rewards[enemy_id] = reward
-		if reward < 20 or reward > 120:
+		if enemy_id != "Boss" and (reward < 20 or reward > 120):
 			warnings.append("敌人 %s 按公式算出击杀奖励 %d，超出经验区间 [20,120]，确认系数" % [enemy_id, reward])
 
 	if rewards.size() >= 2:
@@ -475,7 +482,7 @@ static func _wave_index_path(station_index: int) -> String:
 		2:
 			return "res://data/waves/index_level3.json"
 		3:
-			return "res://data/waves/index_level5.json"
+			return "res://data/waves/index_level4.json"
 	return "res://data/waves/index.json"
 
 static func _tower_ids(towers: Dictionary) -> Array[String]:
@@ -484,6 +491,8 @@ static func _tower_ids(towers: Dictionary) -> Array[String]:
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	return ids
+
+
 
 
 

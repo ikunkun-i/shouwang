@@ -27,6 +27,7 @@ const FALLBACK_CONFIG := {
 	"round_to": 5,
 	"min_reward": 20,
 	"max_reward": 200,
+	"overrides": {},
 }
 
 
@@ -58,9 +59,13 @@ static func compute(enemy: Dictionary, config: Dictionary) -> int:
 	return clampi(rounded, int(cfg["min_reward"]), int(cfg["max_reward"]))
 
 
-## 按模式取一只敌人的实际奖励：手填优先还是公式优先。
+## 按模式取一只敌人的实际奖励：手填优先、显式 override 优先，否则按公式。
 static func resolve(enemy: Dictionary, config: Dictionary) -> int:
 	var cfg := _merged(config)
+	var overrides: Dictionary = cfg["overrides"]
+	var enemy_id := String(enemy.get("id", ""))
+	if overrides.has(enemy_id):
+		return int(overrides[enemy_id])
 	var mode := String(cfg["mode"])
 	var declared := int(enemy.get("reward_fee", 0))
 	if mode == "table":
@@ -82,3 +87,4 @@ static func _merged(config: Dictionary) -> Dictionary:
 		else:
 			cfg[key] = config[key]
 	return cfg
+

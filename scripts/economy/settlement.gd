@@ -82,7 +82,26 @@ func advance_to_next_station() -> bool:
 ## 等 P1 改成「每漏一个敌人扣 1 点」后，把 economy.json 的 base_lost_deduction 改成 1。
 func _on_base_lost(_base_id: int) -> void:
 	var deduction := JsonConfig.get_int(_config, "base_lost_deduction", 1)
+	# 兼容窗口：正式 battle_runner 还没调 configure_points 时，基地仍是 100 血，
+	# base_lost 只在基地打空时发一次，必须按「一个基地」扣 3 点；points_mode 后扣 1。
+	if not _battle_uses_points_mode():
+		deduction = JsonConfig.get_int(_config, "legacy_base_lost_deduction", 3)
 	GameState.change_base_points(-maxi(deduction, 1))
+
+
+## 当前战斗场景里的基地是否已启用 points_mode。
+## 只是为了兼容 P3 尚未接 configure_points 的 main；接好后自动返回 true。
+func _battle_uses_points_mode() -> bool:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return true # 单元测试/无战斗场景：按新口径
+	var bases := scene.find_children("*", "BattleBase", true, false)
+	if bases.is_empty():
+		return true
+	for node in bases:
+		if bool(node.get("points_mode")):
+			return true
+	return false
 
 
 ## Boss 直接摧毁基地 → 扣掉该基地剩余点数（具体数值由 P1 传，P2 只结算）。
@@ -158,6 +177,7 @@ func _base_points_for(station_index: int) -> int:
 	# 配置里没有这一关（例如关数被改动过），给一个保守值而不是 0：0 会让本关直接失败。
 	push_warning("Settlement: data/economy.json 的 stations 里没有第 %d 关，按 %d 点兜底" % [station_index, FALLBACK_STATION_BASE_POINTS])
 	return FALLBACK_STATION_BASE_POINTS
+
 
 
 

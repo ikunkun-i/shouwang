@@ -4,6 +4,8 @@ const CELL := 30.0
 const SNAP_TOLERANCE := 12.0
 var routes: Array[PackedVector2Array] = []
 var slots: Array[Vector2] = []
+var trench_cells: Array[Vector2] = []
+var expanded_cells: Array[Vector2] = []
 var occupied: Dictionary = {}
 var blocked_cells: Array[Vector2] = []
 # 每个目标航路可有多条入口分支；敌人保存分支名，运行中不改写路径。
@@ -147,3 +149,24 @@ func _draw() -> void:
 		draw_rect(Rect2(p-Vector2.ONE*14, Vector2.ONE*28), Color("6a737a"), false, 0.8)
 		if not occupied.has(index):
 			draw_circle(p, 1.5, Color("aab2b8"))
+
+# 路面判定共享给沟壕和开辟；禁止装饰塔台侵入通路。
+func on_road(point: Vector2, margin: float = 0.01) -> bool:
+	for route in all_route_points():
+		for i in range(1,route.size()):
+			if Geometry2D.get_closest_point_to_segment(point,route[i-1],route[i]).distance_to(point) <= margin:
+				return true
+	return false
+
+func ensure_trench_slot(point: Vector2) -> int:
+	var center := point.snapped(Vector2.ONE*CELL)
+	if point.distance_to(center)>SNAP_TOLERANCE or not on_road(center): return -1
+	# 出入口必须留空，避免出生重叠和基地重叠。
+	for route in all_route_points():
+		if center.distance_to(route[0])<CELL or center.distance_to(route[-1])<CELL: return -1
+	var index := slots.find(center)
+	if index < 0:
+		index = slots.size()
+		slots.append(center)
+		trench_cells.append(center)
+	return index

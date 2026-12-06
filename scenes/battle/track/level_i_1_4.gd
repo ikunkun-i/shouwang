@@ -18,10 +18,7 @@ func _ready() -> void:
 			var point: Vector2 = cell+side*CELL
 			if not road.has(point) and point.distance_to(Vector2(60,120))>60 and grid_bounds.has_point(point) and not slots.has(point):
 				slots.append(point)
-	# 沿路凹角点阵；屏蔽不符合锁定择向口径的候选，避免显示无法建造的塔位。
-	slots = slots.filter(func(p: Vector2) -> bool: return choose_facing(p)!=Vector2.ZERO)
-	for spec in fixture_specs():
-		if not slots.has(spec.point): slots.append(spec.point)
+	# 保留道路外凹角塔位供范围塔使用；战塔仍由BuildSystem校验直线射向。
 	for i in range(slots.size()):
 		var marker := Marker2D.new()
 		marker.name = "塔位%d" % (i+1)
@@ -40,11 +37,8 @@ func road_cells() -> Array[Vector2]:
 	return result
 
 func fixture_specs() -> Array[Dictionary]:
-	# 独立测试预放，非购买。所有预放塔仍走同一空间合法性检查。
-	return [{"kind":"A","point":Vector2(630,30)}, {"kind":"A","point":Vector2(690,120)},
-		{"kind":"C","point":Vector2(570,180)}, {"kind":"A","point":Vector2(600,300)},
-		{"kind":"C","point":Vector2(540,390)}, {"kind":"A","point":Vector2(450,420)},
-		{"kind":"A","point":Vector2(90,420)}, {"kind":"C","point":Vector2(0,330)},
-		{"kind":"A","point":Vector2(150,240)}, {"kind":"C","point":Vector2(240,240)},
-		{"kind":"A","point":Vector2(330,270)}, {"kind":"C","point":Vector2(480,210)},
-		{"kind":"A","point":Vector2(360,120)}, {"kind":"A","point":Vector2(180,120)}]
+	# 测试塔也必须位于道路外；不再把路面测试点加入正式slots。
+	var result: Array[Dictionary] = []
+	for i in range(slots.size()):
+		if i%3==0: result.append({"kind":"C" if i%2==0 or choose_facing(slots[i])==Vector2.ZERO else "A","point":slots[i]})
+	return result

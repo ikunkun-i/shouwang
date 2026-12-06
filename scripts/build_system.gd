@@ -17,14 +17,24 @@ func live_towers() -> Array[BattleTower]:
 	return towers.filter(func(tower: BattleTower) -> bool: return is_instance_valid(tower) and not tower.dead)
 
 func placement_reason(point: Vector2, stats: TowerData) -> StringName:
-	if track == null or stats == null or not stats.kind in ["A", "B", "C"]:
+	if track == null or stats == null or not stats.kind in ["A", "B", "C", "D"]:
 		return &"invalid_kind"
+	if stats.kind in ["B", "D"]:
+		if track.ensure_trench_slot(point) < 0: return &"road_required"
 	var slot := track.nearest_slot(point)
 	if slot < 0:
 		return &"outside_slot"
 	if not track.is_available(slot):
 		return &"occupied"
 	var center := track.slots[slot]
+	if not stats.kind in ["B", "D"] and track.trench_cells.has(center): return &"trench_only"
+	if stats.kind in ["B", "D"]:
+		if not track.on_road(center): return &"road_required"
+		if enemy_source.is_valid():
+			for enemy: BattleEnemy in enemy_source.call():
+				if is_instance_valid(enemy) and not enemy.dead:
+					var distance := (enemy.position-center).abs()
+					if distance.x<27.5 and distance.y<27.5: return &"enemy_occupied"
 	# 即使两个不同塔位标识相邻，也不能让整格占地面积重叠。
 	for tower in live_towers():
 		var offset := (tower.position - center).abs()
@@ -34,14 +44,14 @@ func placement_reason(point: Vector2, stats: TowerData) -> StringName:
 		var offset := (blocked - center).abs()
 		if offset.x < BattleTrack.CELL - 0.001 and offset.y < BattleTrack.CELL - 0.001:
 			return &"blocked"
-	if track.choose_facing(center) == Vector2.ZERO:
+	if stats.kind == "A" and track.choose_facing(center) == Vector2.ZERO and not track.expanded_cells.has(center):
 		return &"no_facing"
 	return &""
 
 func validate(point: Vector2, stats: TowerData) -> int:
 	return track.nearest_slot(point) if placement_reason(point, stats) == &"" else -1
 
-func try_build(point: Vector2, stats: TowerData) -> BattleTower:
+func try_build(point: Vector2, stats: TowerData, card_id: StringName = &"") -> BattleTower:
 	if _building:
 		return null
 	var reason := placement_reason(point, stats)
@@ -51,7 +61,14 @@ func try_build(point: Vector2, stats: TowerData) -> BattleTower:
 		return null
 	# 所有空间判定通过才请求 P2 扣费；锁住同步回调，防止费用信号重入重复建塔。
 	_building = true
-	if not bool(debit.call(stats)):
+	var paid := false
+	if card_id != &"":
+		var adapter := debit.get_object()
+		if is_instance_valid(adapter) and adapter.has_method("debit_with_card"):
+			paid = bool(adapter.call("debit_with_card",card_id,stats,slot))
+	else:
+		paid = bool(debit.call(stats))
+	if not paid:
 		_building = false
 		placement_result.report(point, slot, &"payment_rejected")
 		return null
@@ -92,7 +109,8 @@ func create_tower(slot: int, stats: TowerData) -> BattleTower:
 	tower.name = "塔%d" % serial
 	tower.slot_id = slot
 	tower.position = track.slots[slot]
-	tower.configure(stats, track.choose_facing(tower.position))
+	var direction := track.choose_facing(tower.position)
+	tower.configure(stats, direction if direction != Vector2.ZERO else Vector2.RIGHT)
 	tower.enemy_source = enemy_source
 	tower.on_destroyed = remove_tower
 	track.reserve(slot, tower)

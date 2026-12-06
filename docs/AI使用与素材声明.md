@@ -74,7 +74,6 @@
 ### 补充说明：M2 / M3 / M4 依据
 
 字体条目抄自 `assets/font/README.md`：
-
 - M2 Noto Sans SC Regular，SIL Open Font License 1.1，来源 notofonts/noto-cjk；当前暂留作兜底，新字体验收无误后从仓库移除。
 - M3 更纱黑体 Sarasa Gothic SC Regular，SIL Open Font License 1.1，来源 be5invis/Sarasa-Gothic；用于界面正文与小字号说明。
 - M4 未来荧黑 Glow Sans SC Normal Regular，SIL Open Font License 1.1，来源 welai/glow-sans；用于标题与大字号展示。

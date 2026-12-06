@@ -20,6 +20,7 @@ func setup(route_track: BattleTrack, config: BossData, seed_value: int) -> void:
 	tuning = config
 	var stats := EnemyData.new()
 	stats.kind = "Boss"
+	stats.display_name = "海盗头领"
 	stats.max_health = tuning.max_health
 	stats.speed = tuning.speed
 	stats.ignores_blocking = true
@@ -54,14 +55,15 @@ func entrance_sweep() -> void:
 	for tower in living_towers():
 		points.append(tower.position)
 		# 百分比扣血统一按塔最大生命，用户于12/05确认。
-		tower.take_damage(tower.data.max_health * tuning.percent_damage)
+		tower.take_damage(tower.data.max_health * tuning.percent_damage, true)
 	skill_used.emit("登场扫射", points)
 
 func summon_reinforcements() -> void:
 	if not summon.is_valid(): return
 	var at := maxf(0.0, progress - tuning.summon_behind)
 	for i in range(rng.randi_range(3,4)):
-		summon.call(["A","B","C"][rng.randi_range(0,2)], maxf(0.0, at-i*15.0))
+		var pool := ["A","A","B"] if phase==1 else ["A","C","N"]
+		summon.call(pool[rng.randi_range(0,2)], maxf(0.0, at-i*30.0))
 	var points: Array[Vector2] = [track.sample(0,at)]
 	skill_used.emit("殊死一搏", points)
 
@@ -103,7 +105,7 @@ func crush() -> void:
 		# 3×3 是中心对齐的90×90方形，不是半径90的圆。
 		if offset.x<=45.0 and offset.y<=45.0:
 			points.append(tower.position)
-			tower.take_damage(tower.data.max_health*tuning.percent_damage)
+			tower.take_damage(tower.data.max_health*tuning.percent_damage, true)
 	skill_used.emit("碾压",points)
 
 func demolish() -> void:
@@ -128,6 +130,7 @@ func gun_tick_damage() -> void:
 
 func _physics_process(delta: float) -> void:
 	if dead or data == null: return
+	if update_status(delta): return
 	entrance_sweep()
 	hit_flash = maxf(0.0,hit_flash-delta)
 	overclock_left = maxf(0.0,overclock_left-delta)
@@ -157,7 +160,7 @@ func _physics_process(delta: float) -> void:
 			demolish()
 			destroy_left += tuning.destroy_interval
 	# 位移始终乘delta，无阻挡、无停步；视觉投影完全不参与路径距离。
-	move_along_route(tuning.speed*delta*(tuning.speed_multiplier if overclock_left>0 else 1.0))
+	move_along_route(tuning.speed*slow_factor*delta*(tuning.speed_multiplier if overclock_left>0 else 1.0))
 	queue_redraw()
 
 func take_damage(amount: float, _special: bool = false) -> void:
