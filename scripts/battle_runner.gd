@@ -515,9 +515,11 @@ func _mouse_logic_point(event: InputEvent) -> Vector2:
 		# 再单独处理「高台顶面」——高台画出来比地面高 12 单位，
 		# 点在顶面上时逆投影得到的是地面上的另一个点，需要按可见顶面重新命中。
 		return _map_view.call(&"pick_point", event.position)
-	# 俯视视角：Battlefield 自己有缩放和位移，get_local_mouse_position()
-	# 就是 Godot 替我们做的那次逆变换，不要再手写一遍。
-	return battlefield.get_local_mouse_position()
+	# 俯视视角：把事件里的视口坐标换回 Battlefield 的局部坐标（它自己有缩放和位移）。
+	# 这里用 event.position 而不是 get_local_mouse_position()：真实鼠标下两者等价，
+	# 但事件坐标是「玩家真正点下去的那一点」，不受光标与事件之间的时序影响，
+	# 合成事件（自动检查、录像回放）也能走同一条路——P1 自己的 art_runner 同样用 event.position。
+	return battlefield.to_local(event.position)
 
 
 ## 关卡内容里的波次，直接交 WaveDirector。
@@ -1095,7 +1097,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 入口用掉（技能牌、另一座塔），只有 P2 的 consume_tower_card() 那一刻的
 	# 判定是准的。P1 一旦拒绝，placement_result 会带 reason 回来，由下面显示。
 	build.try_build(point, stats, _pending_card)
-	get_viewport().set_input_as_handled()
 	get_viewport().set_input_as_handled()
 
 
