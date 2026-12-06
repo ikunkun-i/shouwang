@@ -42,7 +42,7 @@ theme_override_constants/separation = 8
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
-vertical_scroll_mode = 2
+vertical_scroll_mode = 1
 
 [node name="Body" type="VBoxContainer" parent="Page/Root/Scroll"]
 layout_mode = 2
@@ -89,7 +89,7 @@ theme_override_font_sizes/font_size = 15
 
 [node name="CardsRow" type="HBoxContainer" parent="Page/Root/Scroll/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 280)
+custom_minimum_size = Vector2(0, 220)
 layout_mode = 2
 theme_override_constants/separation = 14
 alignment = 1
@@ -142,9 +142,17 @@ text = "出售技能牌（返还五成，塔牌不可出售）"
 theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
 theme_override_font_sizes/font_size = 15
 
-[node name="SellList" type="VBoxContainer" parent="Page/Root/Scroll/Body/LowerRow/SellCol"]
+[node name="SellScroll" type="ScrollContainer" parent="Page/Root/Scroll/Body/LowerRow/SellCol"]
+custom_minimum_size = Vector2(0, 132)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="SellList" type="VBoxContainer" parent="Page/Root/Scroll/Body/LowerRow/SellCol/SellScroll"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
 [node name="SellEmpty" type="Label" parent="Page/Root/Scroll/Body/LowerRow/SellCol"]
@@ -350,5 +358,8 @@ custom_minimum_size = Vector2(120, 40)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "知道了"
+
+
+
 
 
