@@ -141,7 +141,7 @@ func draw_slot(p: Vector2) -> void:
 func draw_info() -> void:
 	draw_rect(Rect2(24,20,1232,75),Color(0.02,0.03,0.04,0.86))
 	var names := ["冰原撤离点","晶簇废墟","赤岩峡谷","最后撤离点 / BOSS"]
-	draw_string(font,Vector2(44,51),"守望 / LEVEL %02d · 完整关卡美术动作版 · %s" % [station+1,names[station]],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("e4e7e9"))
+	draw_string(font,Vector2(44,51),"星垒 / LEVEL %02d · 完整关卡美术动作版 · %s" % [station+1,names[station]],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("e4e7e9"))
 	draw_string(font,Vector2(44,79),battle.status,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("bac6ce"))
 	draw_rect(Rect2(24,635,1232,63),Color(0.02,0.03,0.04,0.9))
 	draw_string(font,Vector2(44,660),"空格 开战  /  R 重置  /  F 无防御  /  T 加速  /  Tab 纯地图",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("d9dfe3"))
