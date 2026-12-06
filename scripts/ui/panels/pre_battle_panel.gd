@@ -176,12 +176,26 @@ func _gs_int(key: StringName, fallback: int) -> int:
 
 func _fill_towers(brief: Dictionary) -> void:
 	var count := int(brief.get("tower_count", -1))
+	var map_info := String(brief.get("map_info", ""))
+
+	# 场上有几座塔。
+	var tower_text := ""
 	if count < 0:
-		_layout_note.text = "地图布局：本关加载后显示"
+		tower_text = ""
 	elif count == 0:
-		_layout_note.text = "场上没有防御塔，本关从零建造"
+		tower_text = "本关从零建造"
 	else:
-		_layout_note.text = "场上已有 %d 座防御塔" % count
+		tower_text = "场上已有 %d 座防御塔" % count
+
+	# 「地图布局」这一行优先用流程层算出来的真实数据（航路/塔位/基地），
+	# 算不出来才退回旧文案。拼起来的顺序是「地图在前、塔数在后」，
+	# 因为玩家先要知道这是一张什么样的图。
+	if map_info != "":
+		_layout_note.text = map_info + (" · " + tower_text if tower_text != "" else "")
+	elif tower_text != "":
+		_layout_note.text = tower_text
+	else:
+		_layout_note.text = "地图布局：本关加载后显示"
 
 
 func _fill_enemies() -> void:

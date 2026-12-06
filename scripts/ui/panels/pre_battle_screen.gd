@@ -13,6 +13,10 @@ extends Control
 ## 面板场景。相对路径写在常量里，路径变了只改一行。
 const PANEL_SCENE := "res://scenes/ui/panels/pre_battle_panel.tscn"
 
+## P1 的关卡内容表（纯数据转接层）。只 load 不 preload：
+## 用路径拿脚本，不依赖 class_name 的全局缓存，缓存没重建时也不会整份脚本编译失败。
+const LEVEL_TABLE_PATH := "res://scripts/battle_level_table.gd"
+
 ## 面板实例。故意不标 PreBattlePanel 类型：那一层是脚本挂的，没有全局类名。
 var _panel = null
 
@@ -72,11 +76,72 @@ func _build_brief() -> Dictionary:
 		"station_index": GameState.station_index,
 		"total_stations": GameState.total_stations,
 		"base_points": GameState.base_total_points,
-		# 场上已有几座塔属于关卡数据，目前只有 P1 的关卡场景知道。
-		# 传 -1 让面板显示「本关加载后显示」，而不是编一个 0 说「场上没有塔」。
-		"tower_count": -1,
+		# 每关都是空场开局（塔在关卡里现建，跨关不保留），所以这里就是 0。
+		# 以前传 -1 是「只有 P1 的关卡场景知道场上有几座塔」，结果情报屏一直显示
+		# 「本关加载后显示」这行占位文案——现在这条规则明确了，直接说「从零建造」。
+		"tower_count": 0,
+		"map_info": _map_info_text(),
 	}
 	return brief
+
+
+## 把「这一关长什么样」算成一行动态文案：航路几条、塔位几个、基地几座。
+##
+## 为什么要临时实例化一次航路场景：塔位是 BattleTrack._ready() 按格心算出来的，
+## 关卡表里只有航路文件名，没有塔位个数。实例化后立刻摘下来 free，读到的就是
+## 战斗里真正能点的那几个格子，和后面实际能建的数量一致。
+##
+## 读不到就返回空串，让面板退回原来的说法——宁可少一行信息，
+## 也不要在正式版里显示半截占位文案。
+func _map_info_text() -> String:
+	var table = load(LEVEL_TABLE_PATH)
+	if table == null or not table.has_method("entry_for"):
+		return ""
+	var entry: Dictionary = table.call("entry_for", GameState.station_index, false)
+	if entry.is_empty():
+		return ""
+	var parts: PackedStringArray = []
+
+	# 关卡表里的 track_scene 是 PackedScene 本体（不是路径字符串），
+	# 老字段 track_path 才是路径。两种都给，谁有就用谁。
+	var raw_scene: Variant = entry.get("track_scene")
+	var packed: PackedScene = null
+	if raw_scene is PackedScene:
+		packed = raw_scene as PackedScene
+	else:
+		var scene_path := "" if raw_scene == null else str(raw_scene)
+		if scene_path == "":
+			var raw_path: Variant = entry.get("track_path", "")
+			scene_path = "" if raw_path == null else str(raw_path)
+		if scene_path != "" and ResourceLoader.exists(scene_path):
+			packed = load(scene_path) as PackedScene
+
+	if packed != null and packed.can_instantiate():
+		var track := packed.instantiate()
+		if track != null:
+			# 必须先进树：slots / routes 都在 _ready() 里填，不进树就是空数组。
+			add_child(track)
+			var slot_count: int = (track.get("slots") as Array).size()
+			var route_count: int = (track.get("routes") as Array).size()
+			remove_child(track)
+			track.queue_free()
+			if route_count > 0:
+				parts.append("航路 %d 条" % route_count)
+			if slot_count > 0:
+				parts.append("塔位 %d 个" % slot_count)
+
+	# 基地可能是 Array 也可能是 PackedVector2Array，按实际类型数，别硬转。
+	var raw_bases: Variant = entry.get("bases", [])
+	var base_count := 0
+	if raw_bases is Array:
+		base_count = (raw_bases as Array).size()
+	elif raw_bases is PackedVector2Array:
+		base_count = (raw_bases as PackedVector2Array).size()
+	if base_count > 0:
+		parts.append("基地 %d 座" % base_count)
+	if parts.is_empty():
+		return ""
+	return "地图布局：" + " · ".join(parts)
 
 
 func _on_panel_dismissed() -> void:
