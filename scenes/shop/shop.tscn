@@ -34,15 +34,26 @@ theme_override_constants/margin_top = 28
 theme_override_constants/margin_right = 40
 theme_override_constants/margin_bottom = 28
 
-[node name="Body" type="VBoxContainer" parent="Page"]
+[node name="Root" type="VBoxContainer" parent="Page"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Scroll" type="ScrollContainer" parent="Page/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="Body" type="VBoxContainer" parent="Page/Root/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 14
 
-[node name="Header" type="HBoxContainer" parent="Page/Body"]
+[node name="Header" type="HBoxContainer" parent="Page/Root/Scroll/Body"]
 layout_mode = 2
 theme_override_constants/separation = 20
 
-[node name="StationLabel" type="Label" parent="Page/Body/Header"]
+[node name="StationLabel" type="Label" parent="Page/Root/Scroll/Body/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
@@ -51,12 +62,12 @@ text = "第 1 / 5 站"
 theme_override_font_sizes/font_size = 22
 theme_override_font/font = ExtResource("font_glow")
 
-[node name="Spacer" type="Control" parent="Page/Body/Header"]
+[node name="Spacer" type="Control" parent="Page/Root/Scroll/Body/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="TokensLabel" type="Label" parent="Page/Body/Header"]
+[node name="TokensLabel" type="Label" parent="Page/Root/Scroll/Body/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
@@ -66,24 +77,24 @@ theme_override_colors/font_color = Color(0.83, 0.9, 0.84, 1)
 theme_override_font_sizes/font_size = 22
 theme_override_font/font = ExtResource("font_glow")
 
-[node name="Sep1" type="HSeparator" parent="Page/Body"]
+[node name="Sep1" type="HSeparator" parent="Page/Root/Scroll/Body"]
 layout_mode = 2
 
-[node name="OfferTitle" type="Label" parent="Page/Body"]
+[node name="OfferTitle" type="Label" parent="Page/Root/Scroll/Body"]
 layout_mode = 2
 mouse_filter = 2
 text = "本关陈列"
 theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
 theme_override_font_sizes/font_size = 15
 
-[node name="CardsRow" type="HBoxContainer" parent="Page/Body"]
+[node name="CardsRow" type="HBoxContainer" parent="Page/Root/Scroll/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 280)
+custom_minimum_size = Vector2(0, 220)
 layout_mode = 2
 theme_override_constants/separation = 14
 alignment = 1
 
-[node name="OffersEmpty" type="Label" parent="Page/Body"]
+[node name="OffersEmpty" type="Label" parent="Page/Root/Scroll/Body"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
@@ -93,50 +104,58 @@ theme_override_colors/font_color = Color(0.66, 0.7, 0.76, 1)
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 
-[node name="Sep2" type="HSeparator" parent="Page/Body"]
+[node name="Sep2" type="HSeparator" parent="Page/Root/Scroll/Body"]
 layout_mode = 2
 
-[node name="LowerRow" type="HBoxContainer" parent="Page/Body"]
+[node name="LowerRow" type="HBoxContainer" parent="Page/Root/Scroll/Body"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 24
 
-[node name="UpgradeCol" type="VBoxContainer" parent="Page/Body/LowerRow"]
+[node name="UpgradeCol" type="VBoxContainer" parent="Page/Root/Scroll/Body/LowerRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.2
 theme_override_constants/separation = 8
 
-[node name="UpgradeTitle" type="Label" parent="Page/Body/LowerRow/UpgradeCol"]
+[node name="UpgradeTitle" type="Label" parent="Page/Root/Scroll/Body/LowerRow/UpgradeCol"]
 layout_mode = 2
 mouse_filter = 2
 text = "升级服务（同档位可重复升级，覆盖生效）"
 theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
 theme_override_font_sizes/font_size = 15
 
-[node name="UpgradesList" type="VBoxContainer" parent="Page/Body/LowerRow/UpgradeCol"]
+[node name="UpgradesList" type="VBoxContainer" parent="Page/Root/Scroll/Body/LowerRow/UpgradeCol"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="SellCol" type="VBoxContainer" parent="Page/Body/LowerRow"]
+[node name="SellCol" type="VBoxContainer" parent="Page/Root/Scroll/Body/LowerRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="SellTitle" type="Label" parent="Page/Body/LowerRow/SellCol"]
+[node name="SellTitle" type="Label" parent="Page/Root/Scroll/Body/LowerRow/SellCol"]
 layout_mode = 2
 mouse_filter = 2
 text = "出售技能牌（返还五成，塔牌不可出售）"
 theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
 theme_override_font_sizes/font_size = 15
 
-[node name="SellList" type="VBoxContainer" parent="Page/Body/LowerRow/SellCol"]
+[node name="SellScroll" type="ScrollContainer" parent="Page/Root/Scroll/Body/LowerRow/SellCol"]
+custom_minimum_size = Vector2(0, 132)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="SellList" type="VBoxContainer" parent="Page/Root/Scroll/Body/LowerRow/SellCol/SellScroll"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="SellEmpty" type="Label" parent="Page/Body/LowerRow/SellCol"]
+[node name="SellEmpty" type="Label" parent="Page/Root/Scroll/Body/LowerRow/SellCol"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
@@ -144,31 +163,31 @@ text = "牌组里没有可出售的技能牌"
 theme_override_colors/font_color = Color(0.66, 0.7, 0.76, 1)
 theme_override_font_sizes/font_size = 14
 
-[node name="Sep3" type="HSeparator" parent="Page/Body"]
+[node name="Sep3" type="HSeparator" parent="Page/Root/Scroll/Body"]
 layout_mode = 2
 
-[node name="Footer" type="HBoxContainer" parent="Page/Body"]
+[node name="Footer" type="HBoxContainer" parent="Page/Root"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="RerollButton" type="Button" parent="Page/Body/Footer"]
+[node name="RerollButton" type="Button" parent="Page/Root/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 42)
 layout_mode = 2
 text = "重置陈列 ◈20"
 
-[node name="ChallengeButton" type="Button" parent="Page/Body/Footer"]
+[node name="ChallengeButton" type="Button" parent="Page/Root/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(140, 42)
 layout_mode = 2
 text = "查看挑战"
 
-[node name="FooterSpacer" type="Control" parent="Page/Body/Footer"]
+[node name="FooterSpacer" type="Control" parent="Page/Root/Footer"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="LeaveButton" type="Button" parent="Page/Body/Footer"]
+[node name="LeaveButton" type="Button" parent="Page/Root/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 42)
 layout_mode = 2
@@ -339,4 +358,8 @@ custom_minimum_size = Vector2(120, 40)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "知道了"
+
+
+
+
 
