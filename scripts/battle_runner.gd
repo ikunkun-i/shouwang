@@ -111,6 +111,18 @@ var _card_bar: Control = null
 var _feedback = null
 var _guide: CanvasLayer = null
 
+## 布置阶段最多等这么久，玩家一直不按空格就自动开战。
+## 为什么要有它：布置阶段没有任何倒计时时，玩家会一直点塔、以为游戏卡住了；
+## 60 秒是「足够摆下三四座塔、又不至于让人干等」的折中值。
+const AUTO_START_SECONDS := 60.0
+## 距离自动开战还剩多少秒。只在 _auto_start_armed 为真时递减。
+var _auto_start_left := AUTO_START_SECONDS
+## 是否还在等玩家按空格。按下空格、开战、战斗结束三种情况都会关掉它。
+var _auto_start_armed := false
+## 上一次推给 HUD 的整秒数。只有它变了才刷新文字，
+## 否则每帧都写一遍 Label 会触发重排，白耗。
+var _auto_start_shown := -1
+
 ## 当前玩家在塔牌栏选中的塔型；空 StringName 表示没选。
 var _pending_tower: StringName = &""
 ## 这一次建造该消耗哪张塔牌；空 = 走普通建造、扣费用。
@@ -222,6 +234,12 @@ func _ready() -> void:
 	var hint := "按 空格 开战：Boss 会从地图右侧进入，守住左上基地" if _is_boss_encounter() else "按 空格 开始第 1 波"
 	_poke_feedback(hint, Color(0.98, 0.86, 0.55, 1.0))
 	set_process_unhandled_input(true)
+
+	# 6.1 60 秒不开就自动开战。
+	# 为什么放在装配器而不是 P1 的 wave_director：开波的**触发时机**是我的流程问题
+	# （玩家在布置阶段待多久），波次内部的出场顺序、间隔、放怪才是 P1 的。P1 的
+	# director.start() 本来就允许随时调用，我不需要他改任何东西。
+	_arm_auto_start()
 
 	# 6.5 战斗内的「开火 / 受击 / 塔被打掉」三音。
 	# P1 的 scripts/tower.gd 与 scripts/enemy.gd 只设了一个闪光计时（tower.flash、
@@ -572,9 +590,10 @@ func _waves_of(level: Dictionary) -> Array[WaveData]:
 #   同一个值放全局，两座塔同时开火时第二次不算「变大」，会漏掉一座。
 #   键用实例 id，塔或敌人被释放后顺手从字典里删掉，不会越存越多。
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _finished:
 		return
+	_tick_auto_start(delta)
 	_pulse_combat_sounds()
 
 
@@ -967,7 +986,7 @@ func _build_guide_steps() -> Array:
 	var steps: Array = []
 
 	steps.append({
-		"text": "欢迎来到《守望》。你要守住撤离点，让民众一批批撤出去。",
+		"text": "欢迎来到《星垒》。你要守住撤离点，让民众一批批撤出去。",
 		"lift": BATTLE_LIFT,
 	})
 
@@ -1039,6 +1058,67 @@ func _card_bar_rect() -> Rect2:
 
 
 # ============================================================
+# 布置阶段的自动开战
+# ============================================================
+
+## 开始倒计时。每关进战斗时调用一次。
+func _arm_auto_start() -> void:
+	_auto_start_left = AUTO_START_SECONDS
+	_auto_start_armed = true
+	_auto_start_shown = -1
+	_push_auto_start_hint()
+
+
+## 关掉倒计时。clear_hint 为真时把 HUD 上那截提示也撤掉，
+## 因为开战之后那一行要显示「第 1 波 / 共 3 波」，留着提示会前后矛盾。
+func _disarm_auto_start(clear_hint: bool = true) -> void:
+	_auto_start_armed = false
+	if clear_hint and _hud != null:
+		_hud.call("set_wave_hint", "")
+
+
+## 引导层是否正开着。开着时倒计时不走：
+## 引导是贴着战斗画面盖上去的，在它后面偷偷开波，玩家会以为是被偷家了。
+func _guide_is_open() -> bool:
+	return _guide != null and is_instance_valid(_guide)
+
+
+func _tick_auto_start(delta: float) -> void:
+	if not _auto_start_armed or director == null:
+		return
+	# P1 的开波可能在别处被调过（例如将来的「跳过布置」按钮），以它自己的状态为准。
+	if director.running:
+		_disarm_auto_start()
+		return
+	if _guide_is_open():
+		return
+	_auto_start_left = maxf(_auto_start_left - delta, 0.0)
+	_push_auto_start_hint()
+	if _auto_start_left <= 0.0:
+		_auto_start_now()
+
+
+## 把剩余整秒推给 HUD。只有整秒变了才写，避免每帧重排。
+func _push_auto_start_hint() -> void:
+	if _hud == null:
+		return
+	var left := int(ceil(_auto_start_left))
+	if left == _auto_start_shown:
+		return
+	_auto_start_shown = left
+	_hud.call("set_wave_hint", "空格开战 · %d 秒后自动开战" % left)
+
+
+func _auto_start_now() -> void:
+	_disarm_auto_start()
+	if _finished or director == null:
+		return
+	# 先垫一句提示再开：画面突然动起来、玩家没按过任何键时，需要一句解释。
+	_poke_feedback("等待超时，自动开战", Color(0.98, 0.86, 0.55, 1.0))
+	director.start()
+
+
+# ============================================================
 # 输入：建造
 # ============================================================
 
@@ -1048,6 +1128,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.keycode == KEY_SPACE:
 		# 波次入口只有这一个：P1 的 WaveDirector.start() 自己会挡重复调用。
 		if not _finished:
+			# 玩家自己按了，倒计时就没意义了，先把提示撤掉再开波，
+			# 否则开战瞬间 HUD 上还挂着「还剩 42 秒」。
+			_disarm_auto_start()
 			director.start()
 		get_viewport().set_input_as_handled()
 

@@ -28,8 +28,14 @@ var _total_from_source: bool = false
 ## 波次栏被固定成一句话时的内容（Boss 战用）。空字符串表示走正常计数。
 var _wave_text_override: String = ""
 
+## 「未开战」左边的开战提示（布置阶段的倒计时）。空字符串表示不显示。
+## 只由装配器通过 set_wave_hint() 写，HUD 自己不推算还剩多少秒——
+## 倒计时的唯一真相在装配器的 _auto_start_left 里，界面只负责显示。
+var _wave_hint: String = ""
+
 @onready var _fee_label: Label = %FeeLabel
 @onready var _tokens_label: Label = %TokensLabel
+@onready var _wave_hint_label: Label = %WaveHintLabel
 @onready var _wave_label: Label = %WaveLabel
 @onready var _base_label: Label = %BaseLabel
 @onready var _station_label: Label = %StationLabel
@@ -73,6 +79,8 @@ func set_total_waves(total: int) -> void:
 	_current_wave = 0
 	# 换关时把上一关固定下来的那句话（Boss 战）撤掉，否则普通关也会显示「Boss 战」。
 	_wave_text_override = ""
+	# 换关/重开时先把开战提示清掉，等装配器重新倒计时再写。
+	set_wave_hint("")
 	_refresh_wave()
 
 
@@ -92,6 +100,16 @@ func set_wave_text(text: String) -> void:
 ## 必须顺手清掉，否则「上一关是 Boss、这一关是普通关」会一直显示 Boss 战。
 func clear_wave_text() -> void:
 	_wave_text_override = ""
+
+
+## 「未开战」左边那截提示（布置阶段的「空格开战 · 还剩 N 秒自动开战」）。
+## 传空字符串就是不显示。倒计时归装配器管，HUD 只负责画。
+func set_wave_hint(text: String) -> void:
+	_wave_hint = text
+	if _wave_hint_label == null:
+		return
+	_wave_hint_label.text = text
+	_wave_hint_label.visible = text != ""
 
 
 # ---------------------------------------------------------------- 刷新逻辑
