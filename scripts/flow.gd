@@ -12,7 +12,7 @@ extends Node
 ## 每次 goto(BATTLE) 都会先落到它，玩家看完点「知道了」才真的加载战斗场景。
 ## 单独列一个 Screen 而不是塞进 BATTLE 里的理由：这样「现在显示的是哪一屏」
 ## 仍然只有一个答案，探针与调试面板读 Flow.current 就能分辨。
-enum Screen { MAIN_MENU, DECK_SELECT, BRIEF, BATTLE, RESULT, SHOP }
+enum Screen { MAIN_MENU, DECK_SELECT, BRIEF, BATTLE, RESULT, SHOP, CREDITS }
 
 ## 界面 → 场景路径。全项目所有跨目录路径集中在这张表里：
 ## 别人的场景改了文件名，只改这里一行，不用满仓库找。
@@ -30,6 +30,7 @@ const SCENES := {
 	Screen.BATTLE: "res://scenes/battle/battle_formal.tscn",
 	Screen.RESULT: "res://scenes/ui/panels/result_panel.tscn",
 	Screen.SHOP: "res://scenes/shop/shop.tscn",
+	Screen.CREDITS: "res://scenes/ui/credits.tscn",
 }
 
 ## 暂停面板场景。挂在 Flow 自己身上而不是挂进 battle.tscn：
@@ -58,6 +59,18 @@ const SETTINGS_SCRIPT := "res://scripts/ui/settings.gd"
 ## 就没法在一个地方判——暂停面板无从知道主菜单那份开着没。
 const SETTINGS_PANEL_SCENE := "res://scenes/ui/panels/settings_panel.tscn"
 
+## 关卡表脚本。用路径 load 而不是写 BattleLevelTable 这个类名：
+## 类名要靠 .godot 里的全局类缓存，缓存没重建就会变成「找不到标识符」，
+## 而整个 flow.gd 一起编译失败——只是为了问一句「这关是不是 Boss」，
+## 不值得拿整个流程层去赌。
+const LEVEL_TABLE_PATH := "res://scripts/battle_level_table.gd"
+
+## 通关滚动字幕的曲子：用原来最终 Boss 那一首（BGM-05，148 秒）。
+## 2026-12-06 22:15 起，Boss 战本身改用普通战斗曲（BGM-03），
+## 这首就只在片尾出现——Boss 战那几分钟不再提前把它用掉，
+## 玩家在字幕里第一次听完整，收尾反而更完整。
+const CREDITS_BGM := &"BGM-05"
+
 ## 界面 → 背景音乐 ID（ID 见 docs/音效需求清单.md，文件是 assets/audio/bgm/bgm_0X.ogg）。
 ##
 ## 为什么把换曲放在 goto() 里：换曲子这件事和「切到哪一屏」是一回事，
@@ -73,16 +86,15 @@ const SCREEN_BGM := {
 	Screen.DECK_SELECT: &"BGM-02",
 	# 战前情报与战斗共用 BGM-03：情报是「马上要打了」的准备段，
 	# 这里换一首再换回来，等于把同一场战斗切成两段，反而打断情绪。
+	# 四站全用这一首——包括第 4 站的 Boss 战：2026-12-06 22:15 起，
+	# 原来那首专属 Boss 曲挪去做通关字幕，Boss 战与前三站保持同一条战斗线，
+	# 免得玩家在第二、三站就听过「最终曲」，打 Boss 时已经没有新鲜感。
 	Screen.BRIEF: &"BGM-03",
 	Screen.BATTLE: &"BGM-03",
 	Screen.RESULT: &"BGM-02",
 	Screen.SHOP: &"BGM-02",
+	Screen.CREDITS: CREDITS_BGM,
 }
-
-## 最后一关换成《终局》BGM-05（音效负责人 2026-12-06 交的，148 秒）。
-## 制作人名单的滚动字幕要不要做还没定；真做的时候接着放这一首，
-## 不要再起一首新的——切换点会落在字幕最安静的地方，反而好听。
-const FINAL_STATION_BGM := &"BGM-05"
 
 ## 各界面的环境底噪（AMB 循环床）。情报屏与战斗用战场床，主菜单用菜单床；
 ## 选牌组 / 商店 / 结算不留环境床。ID 见 docs/音效需求清单.md。
@@ -107,6 +119,9 @@ var last_result_final: bool = false
 ## 真正装配牌组的是 Settlement.start_run(deck_id)（见下面 start_run），
 ## 这里留一份是给「重开本局时想知道玩家上次选了哪套」用的，目前还没有调用方。
 var pending_deck_id: StringName = &""
+
+## 关号 → 是不是 Boss 关。只在最后一关上问一次关卡表，问过就记住。
+var _boss_station_cache: Dictionary = {}
 
 ## 暂停面板实例。故意不标 CanvasLayer 类型：set_enabled() 是它挂的脚本提供的，
 ## 标了静态类型会被 Godot 判成「CanvasLayer 上没有这个方法」，整段编译不过。
@@ -324,11 +339,6 @@ func _switch_bgm_for(screen: Screen) -> void:
 	var track: StringName = SCREEN_BGM.get(screen, &"")
 	if track == &"":
 		return
-	# 最后一关用变体曲：战斗与战前情报都算（两者共用 BGM-03），
-	# 否则最后一关会「情报屏放普通曲 → 一进战斗立刻换成变体曲」，
-	# 中间那一下切换正好落在玩家最紧张的时候。
-	if (screen == Screen.BATTLE or screen == Screen.BRIEF) and _is_final_station():
-		track = FINAL_STATION_BGM
 	# 目标曲没有素材时把上一首停掉。
 	# play_bgm 找不到 stream 只返回 false、什么都不做，于是「从战斗回主菜单、
 	# 但主菜单曲还没交」会出现战斗曲继续在主菜单上放着——玩家听到的是错的曲子，
@@ -354,6 +364,28 @@ func _switch_ambient_for(screen: Screen) -> void:
 ## == 会判成「不是最后一关」，然后在最后一关之后继续往下打。
 func _is_final_station() -> bool:
 	return GameState.station_index >= maxi(GameState.total_stations - 1, 0)
+
+
+## 当前这一关是不是 Boss 遭遇。问关卡表，不自己推「第几关之后是 Boss」——
+## 那是关卡表的事，改表就该自动跟上。
+##
+## 2026-12-06 22:15 起 BGM 不再用它（四站战斗统一放 BGM-03），但结算面板的
+## 文案、以及将来真给 Boss 配专属曲时都要靠它，所以留着。
+## 先判「是不是最后一关」再问表：entry_for() 会真的 load 整关场景去读基地坐标，
+## 非最后一关白跑一趟，还会因为美术资源缺失刷一屏错误。
+func _is_boss_station() -> bool:
+	if not _is_final_station():
+		return false
+	var index := GameState.station_index
+	if _boss_station_cache.has(index):
+		return bool(_boss_station_cache[index])
+	var is_boss := false
+	var script := load(LEVEL_TABLE_PATH)
+	if script != null and script.has_method("entry_for"):
+		var entry: Dictionary = script.entry_for(index, false)
+		is_boss = String(entry.get("encounter_type", "")) == "boss"
+	_boss_station_cache[index] = is_boss
+	return is_boss
 
 
 ## 主菜单「开始游戏」：先去选牌组，不直接进战斗。
@@ -433,11 +465,12 @@ func _on_shop_closed() -> void:
 	# 用 last_result_final 而不是重算 _is_final_station()：如果前面已经推进到
 	# 范围外，重算会得到相反答案（理由见 last_result_final 的声明注释）。
 	if last_result_final:
-		# 通关不是「失败」也不是「赢了接着打」：本轮到此结束，
-		# 按 plan v2.0「一次失败结束本轮挑战」的同一套收尾方式，回选牌组开新一局。
+		# 通关不是「失败」也不是「赢了接着打」：本轮到此结束，进滚动字幕。
+		# 字幕自己给出口（重新开始 / 退出），不再直接甩回主菜单——
+		# 直接回主菜单等于把「你通关了」这句话吞掉，玩家还没缓过来就到菜单了。
 		last_result_clear = true
 		last_result_final = false
-		go_to_main_menu()
+		goto(Screen.CREDITS)
 		return
 	# 走 _enter_station() 而不是 goto(BATTLE)：下一关也要先看战前情报。
 	# 这时候 Settlement 已经把关号 +1 了（deferred 的意义就在这里），
@@ -454,10 +487,10 @@ func _on_shop_closed() -> void:
 ## 面板只负责显示和发信号，规则一变只改这里。
 func continue_from_result(go_to_shop: bool) -> void:
 	# 最后一关赢了就先判这一条：这时候没有「下一关」，商店开了也没处花，
-	# 直接收尾回主菜单。放在 go_to_shop 之前判，是免得面板调错参数时又绕一圈商店。
+	# 直接进滚动字幕收尾。放在 go_to_shop 之前判，是免得面板调错参数时又绕一圈商店。
 	if last_result_final:
 		last_result_final = false
-		go_to_main_menu()
+		goto(Screen.CREDITS)
 		return
 	if go_to_shop:
 		goto(Screen.SHOP)
