@@ -65,10 +65,17 @@ const SETTINGS_PANEL_SCENE := "res://scenes/ui/panels/settings_panel.tscn"
 ## 不值得拿整个流程层去赌。
 const LEVEL_TABLE_PATH := "res://scripts/battle_level_table.gd"
 
-## 通关滚动字幕的曲子：用原来最终 Boss 那一首（BGM-05，148 秒）。
-## 2026-12-06 22:15 起，Boss 战本身改用普通战斗曲（BGM-03），
-## 这首就只在片尾出现——Boss 战那几分钟不再提前把它用掉，
-## 玩家在字幕里第一次听完整，收尾反而更完整。
+## Boss 关的战斗曲（BGM-04，133 秒，2026-12-06 22:40 由《Boss BGM1.m4a》转出）：
+## 最终 Boss 专用的那首，只在第 4 站响。
+##
+## 判据是「这一关是不是 Boss 遭遇」，不是「是不是最后一关」。关数会变：
+## 2026-12-06 之前 total_stations 是 3 的时候，「最后一关」= 第 3 站，
+## 曲子就落在了第 3 站上。按 encounter_type 判之后，加多少关都不会滑。
+const BOSS_STATION_BGM := &"BGM-04"
+
+## 通关滚动字幕的曲子（BGM-05，148 秒）：原来那首最终 Boss 曲挪到这里。
+## Boss 战有了自己的新曲之后，这首就只在片尾出现——玩家在字幕里
+## 第一次听完整，收尾比在战斗里被切掉更完整。
 const CREDITS_BGM := &"BGM-05"
 
 ## 界面 → 背景音乐 ID（ID 见 docs/音效需求清单.md，文件是 assets/audio/bgm/bgm_0X.ogg）。
@@ -79,16 +86,15 @@ const CREDITS_BGM := &"BGM-05"
 ##
 ## 选牌组、结算、商店三屏共用 BGM-02：2026-12-06 音效负责人只交了《Shop BGM》，
 ## 并明确说选牌组也用这一首。原本这几屏各有一首专用曲（BGM-02 / BGM-04），
-## BGM-04 始终没到，已取消该编号，三屏并成一首——反正它们本来就是同一段
+## BGM-04 当时始终没到，三屏并成一首——反正它们本来就是同一段
 ## 「还没开打、在算账」的节奏，中间换曲只会让玩家觉得又开了一局。
+## （BGM-04 这个编号 22:40 起改给了 Boss 战，见上面的 BOSS_STATION_BGM。）
 const SCREEN_BGM := {
 	Screen.MAIN_MENU: &"BGM-01",
 	Screen.DECK_SELECT: &"BGM-02",
 	# 战前情报与战斗共用 BGM-03：情报是「马上要打了」的准备段，
 	# 这里换一首再换回来，等于把同一场战斗切成两段，反而打断情绪。
-	# 四站全用这一首——包括第 4 站的 Boss 战：2026-12-06 22:15 起，
-	# 原来那首专属 Boss 曲挪去做通关字幕，Boss 战与前三站保持同一条战斗线，
-	# 免得玩家在第二、三站就听过「最终曲」，打 Boss 时已经没有新鲜感。
+	# 前三站都放这一首；第 4 站由 _switch_bgm_for 换成 BOSS_STATION_BGM。
 	Screen.BRIEF: &"BGM-03",
 	Screen.BATTLE: &"BGM-03",
 	Screen.RESULT: &"BGM-02",
@@ -339,6 +345,11 @@ func _switch_bgm_for(screen: Screen) -> void:
 	var track: StringName = SCREEN_BGM.get(screen, &"")
 	if track == &"":
 		return
+	# Boss 关换曲：战斗与战前情报都算（两者共用 BGM-03），
+	# 否则 Boss 关会「情报屏放普通曲 → 一进战斗立刻换成 Boss 曲」，
+	# 中间那一下切换正好落在玩家最紧张的时候。
+	if (screen == Screen.BATTLE or screen == Screen.BRIEF) and _is_boss_station():
+		track = BOSS_STATION_BGM
 	# 目标曲没有素材时把上一首停掉。
 	# play_bgm 找不到 stream 只返回 false、什么都不做，于是「从战斗回主菜单、
 	# 但主菜单曲还没交」会出现战斗曲继续在主菜单上放着——玩家听到的是错的曲子，
@@ -369,8 +380,7 @@ func _is_final_station() -> bool:
 ## 当前这一关是不是 Boss 遭遇。问关卡表，不自己推「第几关之后是 Boss」——
 ## 那是关卡表的事，改表就该自动跟上。
 ##
-## 2026-12-06 22:15 起 BGM 不再用它（四站战斗统一放 BGM-03），但结算面板的
-## 文案、以及将来真给 Boss 配专属曲时都要靠它，所以留着。
+## 2026-12-06 22:40 起 BGM 又用它了：Boss 战有了专属的 BGM-04。
 ## 先判「是不是最后一关」再问表：entry_for() 会真的 load 整关场景去读基地坐标，
 ## 非最后一关白跑一趟，还会因为美术资源缺失刷一屏错误。
 func _is_boss_station() -> bool:
