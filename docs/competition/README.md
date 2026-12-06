@@ -4,7 +4,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `contest-topic-cover.png` | 赛事主题封面：《守望》，永昌堡建筑线稿风格，底图是城墙与券门 |
+| `contest-topic-cover.png` | 赛事主题封面：《星垒》，永昌堡建筑线稿风格，底图是城墙与券门 |
 | `contest-creation-directions.png` | 「题解」弹窗：赛事提供的六个创作方向 |
 
 ## 六个创作方向（原文摘要）

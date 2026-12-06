@@ -967,7 +967,7 @@ func _build_guide_steps() -> Array:
 	var steps: Array = []
 
 	steps.append({
-		"text": "欢迎来到《守望》。你要守住撤离点，让民众一批批撤出去。",
+		"text": "欢迎来到《星垒》。你要守住撤离点，让民众一批批撤出去。",
 		"lift": BATTLE_LIFT,
 	})
 
