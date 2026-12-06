@@ -26,8 +26,8 @@ func _ready() -> void:
 	for x in [-30,390]:
 		for y in [-120,0,30,60]:
 			slots.append(Vector2(x,y))
-	slots.append_array([Vector2(60,0),Vector2(300,0)])
-	# 白模验收额外预放路面单位，验证两侧与中央上下的阻挡/伤害。
+	slots.append_array([Vector2(60,0),Vector2(300,0),Vector2(150,90)])
+	# 验收预放同样遵守地形：A/C在路外塔位，B/D在道路。
 	# 这是测试部署，不是正式建造表或经济接口，README中单独说明。
 	for spec in fixture_specs():
 		if not slots.has(spec.point):
@@ -41,15 +41,15 @@ func _ready() -> void:
 
 func fixture_specs() -> Array[Dictionary]:
 	return [
-		{"kind":"A","point":Vector2(0,-120)},
-		{"kind":"A","point":Vector2(0,-90)},
+		{"kind":"A","point":Vector2(0,-210)},
+		{"kind":"A","point":Vector2(390,150)},
 		{"kind":"B","point":Vector2(0,0)},
-		{"kind":"C","point":Vector2(0,60)},
-		{"kind":"A","point":Vector2(360,-120)},
-		{"kind":"A","point":Vector2(360,-90)},
+		{"kind":"C","point":Vector2(-30,60)},
+		{"kind":"A","point":Vector2(360,-210)},
+		{"kind":"A","point":Vector2(360,-240)},
 		{"kind":"B","point":Vector2(360,0)},
-		{"kind":"C","point":Vector2(360,60)},
-		{"kind":"A","point":Vector2(180,-90)},
-		{"kind":"C","point":Vector2(180,-30)},
-		{"kind":"C","point":Vector2(180,90)},
+		{"kind":"C","point":Vector2(390,60)},
+		{"kind":"A","point":Vector2(-30,150)},
+		{"kind":"C","point":Vector2(150,-30)},
+		{"kind":"C","point":Vector2(150,120)},
 		{"kind":"B","point":Vector2(180,120)}]

@@ -242,7 +242,7 @@
           },
           {
             "count": 1,
-            "enemy_id": "N",
+            "enemy_id": "A",
             "interval": 6.0,
             "path_id": "path_3",
             "route_variant": "lower_right",

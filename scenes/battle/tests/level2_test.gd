@@ -79,6 +79,8 @@ func run() -> void:
 			director._physics_process(1.0/60.0)
 			elapsed+=1.0/60.0
 			if int(elapsed*60)%60==0: await process_frame
+		if not director.finished:
+			for enemy in director.live_enemies(): print("STALLED ",enemy.data.kind," at=",enemy.position," target=",enemy.target.position if is_instance_valid(enemy.target) else Vector2.INF)
 		check(battle.result==("胜利" if defenses else "失败"), "四波有防御胜利/无防御失败")
 		if defenses:
 			check(observed_variants.size()==4, "真实波次覆盖中央左右来源和上下进攻")

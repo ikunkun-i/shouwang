@@ -28,7 +28,7 @@ func _ready() -> void:
 	for x in [0,30,60]:
 		slots.append(Vector2(x,90))
 	slots.append_array([Vector2(60,180),Vector2(60,210),Vector2(90,270)])
-	# 与前两关一致：路面预放塔只用于独立验收，不购买、不触发扣费。
+	# 与所有建造入口一致：只有盾塔与沟壕预放在路面。
 	for spec in fixture_specs():
 		if not slots.has(spec.point): slots.append(spec.point)
 	for index in range(slots.size()):
@@ -40,21 +40,21 @@ func _ready() -> void:
 
 func fixture_specs() -> Array[Dictionary]:
 	return [
-		{"kind":"A","point":Vector2(-60,-150)},
-		{"kind":"A","point":Vector2(-150,-90)},
-		{"kind":"C","point":Vector2(-150,-120)},
+		{"kind":"C","point":Vector2(-30,-30)},
+		{"kind":"C","point":Vector2(60,30)},
+		{"kind":"C","point":Vector2(-60,-120)},
 		{"kind":"B","point":Vector2(-90,-150)},
-		{"kind":"A","point":Vector2(-180,0)},
-		{"kind":"C","point":Vector2(-180,30)},
-		{"kind":"A","point":Vector2(180,-150)},
-		{"kind":"A","point":Vector2(180,-120)},
+		{"kind":"A","point":Vector2(-180,-60)},
+		{"kind":"C","point":Vector2(-210,30)},
+		{"kind":"A","point":Vector2(180,-210)},
+		{"kind":"A","point":Vector2(180,-240)},
 		{"kind":"B","point":Vector2(180,-60)},
-		{"kind":"C","point":Vector2(180,-30)},
-		{"kind":"A","point":Vector2(120,-90)},
-		{"kind":"C","point":Vector2(60,-90)},
-		{"kind":"A","point":Vector2(-120,180)},
-		{"kind":"A","point":Vector2(-120,150)},
-		{"kind":"C","point":Vector2(-120,120)},
+		{"kind":"C","point":Vector2(210,-30)},
+		{"kind":"A","point":Vector2(210,-90)},
+		{"kind":"C","point":Vector2(60,-60)},
+		{"kind":"A","point":Vector2(-120,240)},
+		{"kind":"A","point":Vector2(-120,270)},
+		{"kind":"C","point":Vector2(-90,90)},
 		{"kind":"B","point":Vector2(-120,90)},
-		{"kind":"A","point":Vector2(90,210)},
-		{"kind":"C","point":Vector2(90,150)}]
+		{"kind":"A","point":Vector2(90,270)},
+		{"kind":"C","point":Vector2(120,150)}]

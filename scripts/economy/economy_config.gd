@@ -294,16 +294,16 @@ static func _check_shop(shop: Dictionary, errors: Array[String], warnings: Array
 
 static func _check_towers(towers: Dictionary, errors: Array[String], warnings: Array[String]) -> void:
 	var list := JsonConfig.get_array(towers, "towers")
-	if list.size() != 3:
-		warnings.append("towers 现有 %d 种，策划案拍板为 3 种" % list.size())
+	if list.size() != 4:
+		warnings.append("towers 现有 %d 种，应为 A/B/C/D 四种" % list.size())
 	for entry in list:
 		if typeof(entry) != TYPE_DICTIONARY:
 			errors.append("towers 里有非对象项")
 			continue
 		var tower: Dictionary = entry
 		var tower_id := String(tower.get("id", ""))
-		if not ["A", "B", "C"].has(tower_id):
-			warnings.append("未知塔型 %s（策划案只有 A/B/C）" % tower_id)
+		if not ["A", "B", "C", "D"].has(tower_id):
+			warnings.append("未知塔型 %s（应为 A/B/C/D）" % tower_id)
 		if int(tower.get("cost", 0)) <= 0:
 			errors.append("塔 %s 的 cost 必须为正" % tower_id)
 		if float(tower.get("hp", 0.0)) <= 0.0:
@@ -491,6 +491,7 @@ static func _tower_ids(towers: Dictionary) -> Array[String]:
 		if typeof(entry) == TYPE_DICTIONARY:
 			ids.append(String(entry.get("id", "")))
 	return ids
+
 
 
 

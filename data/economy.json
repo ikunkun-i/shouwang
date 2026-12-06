@@ -105,20 +105,19 @@
       "base_count": 3,
       "planning_kills": 33,
       "planning_duration": 100.0
+    },
+    {
+      "index": 3,
+      "name": "第 4 站（Boss）",
+      "base_points": 3,
+      "base_count": 1,
+      "planning_kills": 10,
+      "planning_duration": 120.0,
+      "_status": "P1 I-1-4：单物理基地 3 点；Boss 奖励 200（kill_reward.overrides）；产费仍按 3 座基地总量（passive_income 全局，不乘基地数）"
     }
   ],
-  "_boss_station": {
-    "station_index": 3,
-    "level": "I-1-4",
-    "base_count": 1,
-    "base_points": 3,
-    "fee_basis_bases": 3,
-    "boss_enemy_id": "Boss",
-    "boss_reward": 200,
-    "_status": "P1 2026-12-05 交付：I-1-4 单物理基地、1 个基地 3 点。产费仍按 3 座基地的总量计算——P2 的 passive_income 是全局的（15/4s、每关 ≤20 次），不乘基地数。P3 接 encounter_type=boss 后，把这一条移进 stations（total_stations 自动变 4）"
-  },
-  "_stations_note": "P1 2026-12-05 交接：三关各有 3 个基地；每基地 3 点，本关总点数 9。base_points 必须等于 3 × base_count，EconomyConfig 会校验",
-  "_planning_note": "planning_kills 按 P1 three_level_wave_contract 的真实波次（24/27/33）；duration 是经济侧假设，只给模拟用"
+  "_stations_note": "前三关各 3 基地 ×3 点 = 9；第 4 站 I-1-4 单基地 3 点。Boss 关产费仍按 3 座基地的总量（passive_income 是全局的，不乘基地数）。base_points 必须等于 3 × base_count",
+  "_planning_note": "planning_kills 前三关按 P1 真实波次 24/27/33，Boss 关按 1 Boss + 召唤 10 估算；duration 仅模拟用"
 }
 
 
