@@ -113,8 +113,9 @@ var _guide: CanvasLayer = null
 
 ## 布置阶段最多等这么久，玩家一直不按空格就自动开战。
 ## 为什么要有它：布置阶段没有任何倒计时时，玩家会一直点塔、以为游戏卡住了；
-## 60 秒是「足够摆下三四座塔、又不至于让人干等」的折中值。
-const AUTO_START_SECONDS := 60.0
+## 30 秒是「前两站钱少、够摆下几座塔，又不至于让人干等」的折中值。
+## 改成别处只需动这一行：_auto_start_left 与 HUD 文案都从这里取。
+const AUTO_START_SECONDS := 30.0
 ## 距离自动开战还剩多少秒。只在 _auto_start_armed 为真时递减。
 var _auto_start_left := AUTO_START_SECONDS
 ## 是否还在等玩家按空格。按下空格、开战、战斗结束三种情况都会关掉它。
