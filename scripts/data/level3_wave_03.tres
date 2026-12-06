@@ -2,5 +2,5 @@
 [ext_resource type="Script" path="res://scripts/data/wave_data.gd" id="1"]
 [resource]
 script = ExtResource("1")
-entries = Array[Dictionary]([{"kind": "A", "route": 0, "variant": "", "count": 2, "interval": 6.0, "start": 9.0}, {"kind": "C", "route": 0, "variant": "", "count": 1, "interval": 6.0, "start": 13.0}, {"kind": "A", "route": 1, "variant": "", "count": 2, "interval": 6.0, "start": 21.0}, {"kind": "C", "route": 1, "variant": "", "count": 1, "interval": 6.0, "start": 25.0}, {"kind": "A", "route": 2, "variant": "", "count": 2, "interval": 6.0, "start": 33.0}, {"kind": "C", "route": 2, "variant": "", "count": 1, "interval": 6.0, "start": 37.0}])
-delay_after_wave = 8.0
+entries = Array[Dictionary]([{"kind": "A", "route": 0, "variant": "", "count": 2, "interval": 3.6, "start": 5.85}, {"kind": "C", "route": 0, "variant": "", "count": 1, "interval": 3.6, "start": 8.45}, {"kind": "A", "route": 1, "variant": "", "count": 2, "interval": 3.6, "start": 13.65}, {"kind": "C", "route": 1, "variant": "", "count": 1, "interval": 3.6, "start": 16.25}, {"kind": "A", "route": 2, "variant": "", "count": 2, "interval": 3.6, "start": 21.45}, {"kind": "C", "route": 2, "variant": "", "count": 1, "interval": 3.6, "start": 24.05}])
+delay_after_wave = 4.0

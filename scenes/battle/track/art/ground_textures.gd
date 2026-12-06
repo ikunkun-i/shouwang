@@ -10,7 +10,7 @@ extends RefCounted
 
 const LEVEL_1 := preload("res://scenes/battle/track/art/lunar_ground.png")
 const LEVEL_2 := preload("res://scenes/battle/track/art/level2_ground.png")
-const LEVEL_3 := preload("res://scenes/battle/track/art/level3_ground.png")
+const LEVEL_3 := preload("res://scenes/battle/track/art/latest/level3.jpg")
 
 ## station_index 从 0 开始；越界回退关1。
 static func texture_for(station_index: int) -> Texture2D:

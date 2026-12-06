@@ -52,6 +52,21 @@ func run() -> void:
 	sample.use_defenses = false
 	sample.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(sample)
+	var pulse := WaveData.new()
+	pulse.entries = [{"kind":"A","route":0,"count":1,"start":0.0}]
+	pulse.delay_after_wave = 0.2
+	sample.director.waves.clear()
+	sample.director.waves.append(pulse)
+	sample.director.waves.append(pulse)
+	sample.director.start()
+	sample.director._physics_process(0.01)
+	sample.director._physics_process(0.21)
+	check(sample.director.wave_index == 1 and sample.director.live_enemies().size() == 1, "上一波尚有敌人时也应按投放间隔开始下一波")
+	sample.director._physics_process(0.01)
+	check(sample.director.live_enemies().size() == 2 and not sample.director.finished, "最终投放完成但未清场不得胜利")
+	for enemy in sample.director.live_enemies().duplicate(): enemy.take_damage(100000.0,true)
+	sample.director._physics_process(0.01)
+	check(sample.director.finished and sample.events.history[-1].event == &"station_cleared", "所有波次敌人清空后正常胜利")
 	var invalid := WaveData.new()
 	invalid.entries = [{"kind": "A", "route": 99, "count": 1}]
 	sample.director.waves.clear()

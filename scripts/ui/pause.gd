@@ -281,7 +281,7 @@ func _on_confirm_yes_pressed() -> void:
 			_leave_tree_to(func() -> void: Flow.go_to_main_menu())
 		&"quit_game":
 			# 退出整局游戏不需要先解除暂停，进程直接结束。
-			get_tree().quit()
+			Flow.quit_game()
 		_:
 			push_error("PausePanel: 确认动作未知（%s），什么也没做" % action)
 

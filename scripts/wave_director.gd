@@ -67,9 +67,10 @@ func _physics_process(delta: float) -> void:
 	while cursor < pending.size() and float(pending[cursor].time) <= elapsed:
 		spawn_enemy(String(pending[cursor].kind), int(pending[cursor].route), StringName(pending[cursor].get("variant", "")))
 		cursor += 1
-	if cursor == pending.size() and live_enemies().is_empty():
+	# 发完一波后按短间隔接下一波；只有最终胜利仍必须清空全部敌人。
+	if cursor == pending.size():
 		if wave_index == waves.size() - 1:
-			finish(true)
+			if live_enemies().is_empty(): finish(true)
 		else:
 			waiting += delta
 			if waiting >= waves[wave_index].delay_after_wave:

@@ -55,7 +55,7 @@ const GROUND_TEXTURES := preload("res://scenes/battle/track/art/ground_textures.
 ## 是否用 P1 的美术版航路（`battle_level_N_art.tscn` / `level_i_1_N_art.tscn`）。
 ## P1 为三关各准备了一份美术版，白模与美术版在玩法上等价（他们的 art_equivalence_test 验过）。
 ## 做成 @export 而不是读配置：这是「这一版发给谁看」的取舍，不是数据。
-@export var with_art := false
+@export var with_art := true
 
 ## 投影表现层里「塔位高台」相对地面的抬升量。
 ## 数值来自 P1 的 `scenes/battle/track/latest_map_view.gd:14` 的 `const HEIGHT := 12.0`。
@@ -113,8 +113,8 @@ var _guide: CanvasLayer = null
 
 ## 布置阶段最多等这么久，玩家一直不按空格就自动开战。
 ## 为什么要有它：布置阶段没有任何倒计时时，玩家会一直点塔、以为游戏卡住了；
-## 60 秒是「足够摆下三四座塔、又不至于让人干等」的折中值。
-const AUTO_START_SECONDS := 60.0
+## 从进入战斗界面起计 30 秒；引导不额外延长布置阶段。
+const AUTO_START_SECONDS := 30.0
 ## 距离自动开战还剩多少秒。只在 _auto_start_armed 为真时递减。
 var _auto_start_left := AUTO_START_SECONDS
 ## 是否还在等玩家按空格。按下空格、开战、战斗结束三种情况都会关掉它。
@@ -130,6 +130,8 @@ var _pending_tower: StringName = &""
 ## 装配器自己不判断——「哪张牌付」是界面的事，「这张牌能不能付」是 P2 的事。
 var _pending_card: StringName = &""
 var _finished := false
+var skills: BattleSkills
+var _skill_bar: CanvasLayer
 
 ## 上一次采样时每座塔的 muzzle 闪光值、每个敌人的受击闪光值，键是实例 id。
 ## 只用来判断「这一帧是不是刚好开火 / 刚好挨打」，见 _pulse_combat_sounds。
@@ -229,6 +231,13 @@ func _ready() -> void:
 	# 5. 界面
 	_spawn_hud()
 	_bind_card_bar()
+	skills = BattleSkills.new()
+	skills.build = build
+	skills.enemy_source = director.live_enemies
+	add_child(skills)
+	_skill_bar = load("res://scripts/ui/hud/skill_hand_bar.gd").new()
+	_skill_bar.battle = self
+	add_child(_skill_bar)
 
 	# 6. 提示怎么开始。Boss 关不是「第 1 波」，说了玩家会以为还有更多波。
 	var hint := "按 空格 开战：Boss 会从地图右侧进入，守住左上基地" if _is_boss_encounter() else "按 空格 开始第 1 波"
@@ -467,8 +476,9 @@ func _place_bases(level: Dictionary) -> void:
 	var spots: Array = level.get("bases", [])
 	# Boss 关只启用第一座基地（见 _ready 里的 base_limit），
 	# 场景里另外两个是有意关掉的，不该被当成「数量对不上」报出来。
-	var in_scene := 1 if _is_boss_encounter() else 0
-	if not _is_boss_encounter():
+	var boss_level := String(level.get("encounter_type", "")) == "boss"
+	var in_scene := 1 if boss_level else 0
+	if not boss_level:
 		for id in range(1, 4):
 			if battlefield.get_node_or_null("基地%d" % id) != null:
 				in_scene += 1
@@ -591,6 +601,7 @@ func _waves_of(level: Dictionary) -> Array[WaveData]:
 #   键用实例 id，塔或敌人被释放后顺手从字典里删掉，不会越存越多。
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_map_view): _map_view.queue_redraw()
 	if _finished:
 		return
 	_tick_auto_start(delta)
@@ -1090,8 +1101,6 @@ func _tick_auto_start(delta: float) -> void:
 	if director.running:
 		_disarm_auto_start()
 		return
-	if _guide_is_open():
-		return
 	_auto_start_left = maxf(_auto_start_left - delta, 0.0)
 	_push_auto_start_hint()
 	if _auto_start_left <= 0.0:
@@ -1111,6 +1120,7 @@ func _push_auto_start_hint() -> void:
 
 func _auto_start_now() -> void:
 	_disarm_auto_start()
+	if _guide_is_open(): _on_guide_finished(true)
 	if _finished or director == null:
 		return
 	# 先垫一句提示再开：画面突然动起来、玩家没按过任何键时，需要一句解释。
@@ -1289,6 +1299,8 @@ func _preview_hover(point: Vector2) -> void:
 ## 所以这里用 0.75 格（22.5 > 21.2）覆盖整格，再把吸附后的格心交给 P1，
 ## P1 的最近塔位判定必然命中同一个格子，两边的结论因此永远一致。
 func _snap_slot(point: Vector2) -> int:
+	if _pending_tower in [&"B", &"D"]:
+		return track.ensure_trench_slot(point.snapped(Vector2.ONE * BattleTrack.CELL))
 	var best := -1
 	var limit := BattleTrack.CELL * 0.75
 	var best_distance := limit
@@ -1385,6 +1397,7 @@ func _reason_text(reason: StringName) -> String:
 # ============================================================
 
 func _on_battle_finished(_won: bool) -> void:
+	if skills != null: skills.enabled = false
 	_finished = true
 	_pending_tower = &""
 	_clear_feedback_highlight()
