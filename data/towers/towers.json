@@ -58,6 +58,26 @@
         "damage": 350,
         "_note": "只需锁定一个可索敌目标，命中时对范围内全部敌人结算 350；面板攻击力仍为 1"
       }
+    },
+    {
+      "id": "D",
+      "name": "粉碎沟壕",
+      "attack": 150,
+      "hp": 2500,
+      "attack_interval": 1.5,
+      "cost": 150,
+      "range": {
+        "type": "cell",
+        "ray_width": 0,
+        "ray_length": 0
+      },
+      "targeting": "none",
+      "can_block": false,
+      "special": {
+        "type": "contact_damage",
+        "damage": 150,
+        "_note": "P1 近身接触群伤，包含隐身；不可阻挡；造价与 C 同为 150"
+      }
     }
   ]
 }
