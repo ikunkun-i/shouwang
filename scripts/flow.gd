@@ -84,6 +84,14 @@ const SCREEN_BGM := {
 ## 不要再起一首新的——切换点会落在字幕最安静的地方，反而好听。
 const FINAL_STATION_BGM := &"BGM-05"
 
+## 各界面的环境底噪（AMB 循环床）。情报屏与战斗用战场床，主菜单用菜单床；
+## 选牌组 / 商店 / 结算不留环境床。ID 见 docs/音效需求清单.md。
+const SCREEN_AMB := {
+	Screen.MAIN_MENU: &"SFX-AMB-03",
+	Screen.BRIEF: &"SFX-AMB-01",
+	Screen.BATTLE: &"SFX-AMB-01",
+}
+
 ## 当前界面。
 var current: Screen = Screen.MAIN_MENU
 ## 上一关是赢是输。结算面板读它决定按钮是「进入商店」还是「重试」。
@@ -137,6 +145,7 @@ func _ready() -> void:
 	# 开局时游戏停在主菜单（run/main_scene），但那是引擎直接加载的，
 	# 没经过 goto()，所以这里补一次：否则启动后的主菜单是安静的。
 	_switch_bgm_for(current)
+	_switch_ambient_for(current)
 
 
 ## 把建造反馈层挂到 autoload 下。
@@ -251,6 +260,7 @@ func goto(screen: Screen) -> void:
 	# 而且它唯一的出口是「知道了」，多一个 ESC 出口会让人怀疑按了会怎样。
 	_set_pause_enabled(screen == Screen.BATTLE)
 	_switch_bgm_for(screen)
+	_switch_ambient_for(screen)
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_error("Flow: 切换到 %s 失败，错误码 %d" % [path, err])
@@ -324,6 +334,19 @@ func _switch_bgm_for(screen: Screen) -> void:
 	# 比安静更糟。宁可不响，也不要放错。
 	if not _audio_feedback.play_bgm(track):
 		_audio_feedback.stop_bgm()
+
+
+## 按界面切换环境底噪。没有对应环境床的界面把上一路停掉。
+func _switch_ambient_for(screen: Screen) -> void:
+	if _audio_feedback == null:
+		return
+	if not _audio_feedback.has_method("play_ambient"):
+		return
+	var amb: StringName = SCREEN_AMB.get(screen, &"")
+	if amb == &"":
+		_audio_feedback.stop_ambient()
+	else:
+		_audio_feedback.play_ambient(amb)
 
 
 ## 当前是不是最后一关。用 >= 而不是 ==：关号万一被推到范围外（改配置、重开出错），

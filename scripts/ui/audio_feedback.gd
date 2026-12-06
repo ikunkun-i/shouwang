@@ -29,6 +29,9 @@ const SOUND_EXTS: Array[String] = [".wav", ".ogg", ".mp3"]
 ## 清单允许最多三个变体：无后缀、_v2、_v3。
 const VARIANT_SUFFIXES: Array[String] = ["", "_v2", "_v3"]
 
+## 循环环境床：加载时把流标记为线性循环。一次性音效（含 AMB-02 警报）不在此列。
+const AMB_LOOP: Array[StringName] = [&"SFX-AMB-01", &"SFX-AMB-03"]
+
 ## ---------------------------------------------------------------- 音量表
 ##
 ## 键 = 清单 ID，值 = 播放时的 dB。清单第 13 节要求「峰值统一 -6dB 左右，
@@ -220,6 +223,8 @@ var _missing: PackedStringArray = []
 var _bgm: Dictionary = {}
 ## ID → 上次发声的毫秒时间戳，用于节流。
 var _last_played: Dictionary = {}
+## 当前在响的环境床 ID；空串表示没有环境床在播。
+var _amb_id: StringName = &""
 ## 总开关。设置界面将来接这里；现在没有设置界面，先留着接口。
 var _enabled := true
 
@@ -255,6 +260,13 @@ func _load_sfx() -> void:
 			_aliased[id] = true
 		else:
 			_missing.append(String(id))
+	# 循环环境床：把采样标记为线性循环。
+	for id in AMB_LOOP:
+		if not _streams.has(id):
+			continue
+		for stream in _streams[id]:
+			if stream is AudioStreamWAV:
+				(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
 
 
 func _load_bgm() -> void:
@@ -392,6 +404,27 @@ func play_bgm(id: StringName, volume_db: float = NAN) -> bool:
 
 func stop_bgm(fade_time: float = 0.6) -> void:
 	Audio.stop_bgm(fade_time)
+
+
+## 播环境循环床（战场/主菜单底噪）。由 Flow 按界面切换调用。
+## 同一首重复调用不会重头再来：判重在 Audio 层做。
+func play_ambient(id: StringName) -> bool:
+	if not _enabled:
+		return false
+	var variants: Array = _streams.get(id, [])
+	if variants.is_empty():
+		return false
+	var stream: AudioStream = variants[0]
+	var db: float = float(SFX_DB.get(id, -12.0))
+	Audio.play_ambient(stream, db)
+	_amb_id = id
+	return true
+
+
+## 停掉环境床。
+func stop_ambient() -> void:
+	_amb_id = &""
+	Audio.stop_ambient()
 
 
 func _is_cooling_down(id: StringName) -> bool:

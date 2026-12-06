@@ -36,6 +36,14 @@ var _bgm_stream: AudioStream = null
 ## 正在跑的淡出/淡入 tween。切换时先 kill 掉，否则两次切换的 tween 会互相拉扯音量。
 var _bgm_tween: Tween = null
 
+## 环境循环床播放器（战场/主菜单底噪）。单独一路，不复用 SFX 一次性池：
+## 池子里的播放器轮转复用，长循环床会被下一个音效抢走停掉。
+var _amb_player: AudioStreamPlayer = null
+## 当前在响的环境床流，用于「同一首别重头再来」的判断。
+var _amb_stream: AudioStream = null
+## 环境床淡出 tween。
+var _amb_tween: Tween = null
+
 
 func _ready() -> void:
 	# 暂停时 BGM 不该断，淡入淡出也该继续跑完；
@@ -49,6 +57,7 @@ func _ready() -> void:
 		_sfx_players.append(_make_player(BUS_SFX, "SfxPlayer%d" % i))
 	for i in 2:
 		_bgm_players.append(_make_player(BUS_BGM, "BgmPlayer%d" % i))
+	_amb_player = _make_player(BUS_SFX, "AmbPlayer")
 
 
 # ---------------------------------------------------------------- 对外接口
@@ -126,6 +135,41 @@ func stop_bgm(fade_time: float = BGM_FADE_TIME) -> void:
 	_bgm_tween = create_tween()
 	_bgm_tween.tween_property(from, "volume_db", -60.0, fade_time)
 	_bgm_tween.tween_callback(from.stop)
+
+
+## 播放环境循环床（底噪/氛围）。流自身须已标记循环（见 audio_feedback 加载端）。
+## 与当前是同一首时直接返回，避免切场景重跑 _ready 把床重头再来一遍。
+func play_ambient(stream: AudioStream, volume_db: float = 0.0) -> void:
+	if stream == null:
+		push_error("Audio.play_ambient: stream 为空，未播放")
+		return
+	if _amb_player == null:
+		push_error("Audio.play_ambient: 环境轨尚未初始化")
+		return
+	if stream == _amb_stream and _amb_player.playing:
+		return
+	_amb_stream = stream
+	if _amb_tween != null and _amb_tween.is_valid():
+		_amb_tween.kill()
+	_amb_player.stream = stream
+	_amb_player.volume_db = volume_db
+	_amb_player.pitch_scale = 1.0
+	_amb_player.play()
+
+
+## 停掉环境床。短淡出避免收尾「咔」一声。
+func stop_ambient(fade_time: float = 0.4) -> void:
+	_amb_stream = null
+	if _amb_player == null:
+		return
+	if _amb_tween != null and _amb_tween.is_valid():
+		_amb_tween.kill()
+	if fade_time <= 0.0:
+		_amb_player.stop()
+		return
+	_amb_tween = create_tween()
+	_amb_tween.tween_property(_amb_player, "volume_db", -60.0, fade_time)
+	_amb_tween.tween_callback(_amb_player.stop)
 
 
 ## 设置一条总线的音量（分贝）。供未来的设置界面调用。

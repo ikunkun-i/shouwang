@@ -57,13 +57,40 @@ const GROUND_TEXTURES := preload("res://scenes/battle/track/art/ground_textures.
 ## 做成 @export 而不是读配置：这是「这一版发给谁看」的取舍，不是数据。
 @export var with_art := false
 
+## 投影表现层里「塔位高台」相对地面的抬升量。
+## 数值来自 P1 的 `scenes/battle/track/latest_map_view.gd:14` 的 `const HEIGHT := 12.0`。
+## 常量不能被 get() 读到，所以这里抄一份——**只有高亮框的位置依赖它**，
+## 塔位、判定、点击全都不依赖。P1 改了这个数，高亮会上下偏 12×缩放 像素（约 13 像素）。
+const MAP_VIEW_SLOT_LIFT := 12.0
+
 @onready var battlefield: Node2D = $Battlefield
 ## 航路不再用 @onready 绑定：第 2 站以后要走不同的航路场景，
 ## 装配的第一步就是把它换掉，换完再赋给这个变量（见 _install_level）。
 ## @onready 在 _ready() 之前就赋值，那时拿到的是场景里写死的 level_i_1_1。
 var track: BattleTrack = null
 @onready var build: BuildSystem = $BuildSystem
-@onready var director: WaveDirector = $WaveDirector
+## 谁在推进这一关，也是运行期决定的：普通关用场景里那个 WaveDirector，
+## Boss 关换成 P1 的 BossDirector（见 _install_director）。
+## 只有 @onready 的话，Boss 关换完节点这个变量还指着被释放的旧对象，
+## 症状是「按空格没反应」或「踩已释放对象」，而错误行号落在 P1 的文件里。
+var director: WaveDirector = null
+
+## 本关内容（_install_level 的返回）。留一份给 HUD 与提示文案用：
+## 「这一关是不是 Boss 战」要问它，而不是回头再查一次表。
+var _level: Dictionary = {}
+
+## 投影表现层（P1 的 `latest_map_view.gd` / `level4_view.gd`）的实例。
+## 为空 = 场景里那套俯视表现，鼠标直接用 Battlefield 的局部坐标；
+## 非空 = 整张地图被一个仿射投影斜过来画，**鼠标必须先逆投影**再去找塔位。
+## 为什么必须成对改：P1 那层自己写着「地面、平台、占位单位共用投影；点击先逆投影」，
+## 意思是「画出来的位置」和「逻辑坐标」不再相等。只挂层不改点击，
+## 玩家看着格子点下去会落到隔壁；只改点击不挂层，又会在正常视角下算错。
+var _map_view: Node2D = null
+
+## P1 表现层里的调试信息（关卡名、按键说明、底部提示条）开关。
+## 那一层用 `battle.get("clean_view") != true` 判断要不要画，而正式界面有自己的 HUD，
+## 两套提示叠在一起会互相盖住，所以接上表现层时置 true。
+var clean_view := false
 
 ## 战斗事实的中转站。P1 的 CombatEvents 支持外挂一个 Callable（forward_fact），
 ## 这个槽由 P2 的 CombatFactsBridge 占住（见 _attach_facts_bridge），
@@ -86,6 +113,10 @@ var _guide: CanvasLayer = null
 
 ## 当前玩家在塔牌栏选中的塔型；空 StringName 表示没选。
 var _pending_tower: StringName = &""
+## 这一次建造该消耗哪张塔牌；空 = 走普通建造、扣费用。
+## 由塔牌栏的 build_mode_changed 决定（有牌且开关打开才非空），
+## 装配器自己不判断——「哪张牌付」是界面的事，「这张牌能不能付」是 P2 的事。
+var _pending_card: StringName = &""
 var _finished := false
 
 ## 上一次采样时每座塔的 muzzle 闪光值、每个敌人的受击闪光值，键是实例 id。
@@ -120,6 +151,11 @@ func _ready() -> void:
 	#    必须在 P1 的依赖注入之前做——build.track 与 director.track
 	#    都要拿到**换完之后**的那一份，否则会把旧的 level_i_1_1 塞进去。
 	var level := _install_level()
+	_level = level
+
+	# 0.5 决定这一关由谁推进：普通关是 WaveDirector，Boss 关是 P1 的 BossDirector。
+	#     必须排在依赖注入之前——下面 build/director 的槽都要赋给**换完之后**的那个对象。
+	_install_director(level)
 
 	# 1. P1 的依赖注入槽（顺序与 P1 自己的 local_runner 保持一致，便于对照排查）
 	build.track = track
@@ -133,12 +169,25 @@ func _ready() -> void:
 	director.events = events
 	director.on_finished = _on_battle_finished
 
+	# Boss 关只启用第 1 座基地。P1 的 BossDirector.start() 里有
+	# `assert(bases.size() == 1)`，多塞一个会在按空格的瞬间断言失败、整局停住；
+	# 而 Boss 关的地图本来也只有左上一个基地，其余两个留在场上只会显示成
+	# 「打不掉的空基地」，玩家会以为自己漏了什么。
+	var boss_encounter := _is_boss_encounter()
+	var base_limit := 1 if boss_encounter else 3
 	for id in range(1, 4):
 		var node := battlefield.get_node_or_null("基地%d" % id)
 		if node == null:
 			push_error("BattleRunner: 场景缺少 基地%d 节点，基地失守判定会失效" % id)
 			continue
 		var base := node as BattleBase
+		if id > base_limit:
+			# 不 append 进 director.bases、也不接 on_lost：它既不会被扣点，
+			# 也不会参与「所有基地失守才失败」的判定。
+			base.visible = false
+			base.set_process(false)
+			continue
+		base.visible = true
 		base.events = events
 		base.on_lost = director.base_destroyed
 		# 点数口径交给 P2 的配置（P1 交接文档写明「按 P2 配置 configure_points」）。
@@ -169,8 +218,9 @@ func _ready() -> void:
 	_spawn_hud()
 	_bind_card_bar()
 
-	# 6. 提示怎么开始
-	_poke_feedback("按 空格 开始第 1 波", Color(0.98, 0.86, 0.55, 1.0))
+	# 6. 提示怎么开始。Boss 关不是「第 1 波」，说了玩家会以为还有更多波。
+	var hint := "按 空格 开战：Boss 会从地图右侧进入，守住左上基地" if _is_boss_encounter() else "按 空格 开始第 1 波"
+	_poke_feedback(hint, Color(0.98, 0.86, 0.55, 1.0))
 	set_process_unhandled_input(true)
 
 	# 6.5 战斗内的「开火 / 受击 / 塔被打掉」三音。
@@ -238,6 +288,8 @@ func _install_level() -> Dictionary:
 
 	_apply_field_transform(level)
 	_place_bases(level)
+	# 表现层排在最后挂：它要读 track.slots 算投影，航路必须已经是换完的那一份。
+	_mount_map_view(level)
 
 	print("[BattleRunner] 本关内容：第 %d 站 · %s" % [
 			int(level.get("index", 0)) + 1,
@@ -253,6 +305,63 @@ func _ready_station_count() -> int:
 	if script == null:
 		return 0
 	return int(script.call("ready_count"))
+
+
+# ============================================================
+# 装配：谁在推进这一关（普通波次 / Boss）
+# ============================================================
+
+## 这一关是不是 Boss 战。判定只看关卡内容里的 `encounter_type`，
+## 不看关号——关号是 P2 的配置，将来 Boss 挪到第 5 站也不用改这里。
+func _is_boss_encounter() -> bool:
+	return String(_level.get("encounter_type", "")) == "boss"
+
+
+## 按 encounter_type 决定用哪个 director，必要时把场景里的 WaveDirector 换掉。
+##
+## 为什么不在 battle_formal.tscn 里直接放一个 BossDirector：
+##   一个场景要同时服务普通关与 Boss 关。放两个节点、按关隐藏，
+##   等于让「哪个节点在跑」变成需要同步的第二份状态；而换节点是**一次性**的，
+##   换完之后 director 变量就只指着一个活着的对象，不存在「两个都在跑」。
+##
+## 为什么 BossDirector 用 P1 给的 `director_script` 现场 new 而不是 preload：
+##   P1 在 boss_level() 里已经把脚本作为资源给出来了，
+##   它换实现时我这边不用改；写死路径就等于把 P1 的文件名抄进了 P3 的代码。
+func _install_director(level: Dictionary) -> void:
+	director = get_node_or_null("WaveDirector") as WaveDirector
+	if director == null:
+		# 场景里没有 WaveDirector 时仍然要有一个能跑的，否则下面每一行注入都会崩。
+		director = WaveDirector.new()
+		director.name = "WaveDirector"
+		add_child(director)
+	if not _is_boss_encounter():
+		return
+
+	var boss_script := level.get("director_script") as GDScript
+	if boss_script == null:
+		push_error("BattleRunner: 本关是 Boss 战，但关卡内容里没有 director_script，退回普通波次推进（Boss 不会出场）")
+		return
+	var boss: WaveDirector = boss_script.new() as WaveDirector
+	if boss == null:
+		push_error("BattleRunner: %s 不是 WaveDirector 的子类，Boss 战退回普通波次推进" % boss_script.resource_path)
+		return
+
+	# BossDirector 的数值来自 P1 的 boss_config（`scripts/data/level4_boss.tres`）。
+	# 拿不到就用它自己的默认 BossData：能打但数值是占位值，比直接不刷 Boss 好。
+	var tuning = level.get("boss_config")
+	if tuning != null and boss.get("tuning") != null:
+		boss.set("tuning", tuning)
+
+	boss.name = "BossDirector"
+	add_child(boss)
+	# 旧的那个从树上摘掉并释放：留着它 $WaveDirector 仍能被取到，
+	# 将来有人按名字找 director 会拿到那个不跑的。
+	var old := get_node_or_null("WaveDirector")
+	if old != null:
+		remove_child(old)
+		old.queue_free()
+	director = boss
+	print("[BattleRunner] 本关是 Boss 战，推进器换成 %s" % boss_script.resource_path)
 
 
 ## 给一个基地启用点数模式，点数取 P2 的配置。
@@ -338,10 +447,13 @@ func _apply_field_transform(level: Dictionary) -> void:
 ## 数量对不上时按少的来并警告：宁可基地少一个能打，也不要因为内容里多写一个而崩。
 func _place_bases(level: Dictionary) -> void:
 	var spots: Array = level.get("bases", [])
-	var in_scene := 0
-	for id in range(1, 4):
-		if battlefield.get_node_or_null("基地%d" % id) != null:
-			in_scene += 1
+	# Boss 关只启用第一座基地（见 _ready 里的 base_limit），
+	# 场景里另外两个是有意关掉的，不该被当成「数量对不上」报出来。
+	var in_scene := 1 if _is_boss_encounter() else 0
+	if not _is_boss_encounter():
+		for id in range(1, 4):
+			if battlefield.get_node_or_null("基地%d" % id) != null:
+				in_scene += 1
 	if spots.size() != in_scene:
 		push_warning("BattleRunner: 关卡内容写了 %d 个基地，场景里有 %d 个，按少的来" % [spots.size(), in_scene])
 	for index in range(mini(spots.size(), in_scene)):
@@ -351,12 +463,80 @@ func _place_bases(level: Dictionary) -> void:
 		node.position = spots[index]
 
 
+# ============================================================
+# 装配：投影表现层（画一套斜视地图，点击要逆投影）
+# ============================================================
+
+## 挂上 P1 的投影表现层。
+##
+## 只在 `with_art` 打开、且关卡内容给了 `presentation_script` 时挂；
+## 其余情况什么都不做，`_map_view` 保持 null，后面的鼠标换算走原来那条路。
+##
+## 挂上之后必须把 `battlefield` 整个藏起来：那一层自己画地面、路面、塔位、
+## 基地、塔、敌人（见 latest_map_view.gd 的 _draw），而 P1 的原生节点也在画自己。
+## 不藏就会同一座塔画两遍——一次在塔位坐标上，一次在投影后的位置，
+## 看起来像「每座塔都有个影子分身在别处」。
+func _mount_map_view(level: Dictionary) -> void:
+	if _map_view != null and is_instance_valid(_map_view):
+		_map_view.queue_free()
+		_map_view = null
+	if not with_art:
+		return
+	var script: Variant = level.get("presentation_script")
+	if script == null:
+		# 这一关 P1 没给表现层（比如只有白模）。不是错误：退回俯视表现即可。
+		return
+
+	var view := script.new() as Node2D
+	if view == null:
+		push_error("BattleRunner: presentation_script 不是能实例化的 Node2D，本关退回俯视表现")
+		return
+	# 那一层的契约：battle 指向装配器自己（它按 battle.track / battle.build /
+	# battle.director 取数据画），station 决定用哪张地面图、哪套塔位配色。
+	view.set("battle", self)
+	view.set("station", int(level.get("index", GameState.station_index)))
+	add_child(view)
+	battlefield.hide()
+	# prepare() 会按 track.slots 与全部航路点算投影；早算晚算结果一样，
+	# 但先算一次能让第一帧就画对，不必等第一次 project() 才懒初始化。
+	view.call("prepare")
+	_map_view = view
+	# 正式界面有自己的 HUD；表现层那套调试文字（关卡名、按键条）必须关掉。
+	clean_view = true
+
+
+## 把一次鼠标事件换算成「逻辑坐标」，也就是 track.slots 所在的坐标系。
+##
+## 这是全局唯一一处做这个换算的地方：悬停预览和真正点击都调它，
+## 两边的换算一旦写成两份，就会出现「预览亮在这一格、点下去建在隔壁」。
+func _mouse_logic_point(event: InputEvent) -> Vector2:
+	if _map_view != null and is_instance_valid(_map_view):
+		# 投影视角：event.position 是屏幕像素，pick_point() 先逆投影回逻辑坐标，
+		# 再单独处理「高台顶面」——高台画出来比地面高 12 单位，
+		# 点在顶面上时逆投影得到的是地面上的另一个点，需要按可见顶面重新命中。
+		return _map_view.call(&"pick_point", event.position)
+	# 俯视视角：把事件里的视口坐标换回 Battlefield 的局部坐标（它自己有缩放和位移）。
+	# 这里用 event.position 而不是 get_local_mouse_position()：真实鼠标下两者等价，
+	# 但事件坐标是「玩家真正点下去的那一点」，不受光标与事件之间的时序影响，
+	# 合成事件（自动检查、录像回放）也能走同一条路——P1 自己的 art_runner 同样用 event.position。
+	return battlefield.to_local(event.position)
+
+
 ## 关卡内容里的波次，直接交 WaveDirector。
 ##
 ## 不再按路径 load：LevelContent 返回的就是 Array[WaveData]（它从模板场景的
 ## wave_resources 里读出来的），再绕一遍路径只会多一次可能失败的加载。
 ## 空数组时退回 @export 的兜底波次——否则 director 会「一开打就胜利」。
 func _waves_of(level: Dictionary) -> Array[WaveData]:
+	# Boss 关的波次表**本来就是空的**（P1 的 boss_level() 里 `"waves": []`），
+	# 因为 BossDirector 重写了 start()，不靠波次表放怪。
+	# 这里若照普通关那条「空就退回兜底波次」的路走，
+	# 会把 test_wave_01~03 塞给 BossDirector，虽然它不看，
+	# 但 HUD 会显示「第 1 波 / 共 3 波」——玩家会以为这是个三波关，
+	# 打完却直接跳结算，看成「波次没播完就结束了」。
+	# 所以 Boss 关在这里就要停：返回空，让 HUD 显示成 Boss 战。
+	if String(level.get("encounter_type", "")) == "boss":
+		return []
 	var result: Array[WaveData] = []
 	var given: Array = level.get("waves", [])
 	for item in given:
@@ -624,7 +804,15 @@ func _spawn_hud() -> void:
 	# `data/waves/index.json` 是单关索引（`level: 1`，total_waves = 3），
 	# 一旦进到 4 波那关就会显示「第 4 波 / 共 3 波」。
 	# director.waves 是装配器刚刚注入的本关真表，是这里唯一的可信来源。
-	if _hud.has_method("set_total_waves"):
+	if _is_boss_encounter():
+		# Boss 关没有波次，set_total_waves(0) 会被 HUD 拒绝（总数必须大于 0），
+		# 之后它会退回读 data/waves/index.json 显示「共 3 波」——玩家会以为还有三波。
+		# 所以 Boss 关改走一句固定文案，不喂波次数。
+		if _hud.has_method("set_wave_text"):
+			_hud.call("set_wave_text", "Boss 战")
+		else:
+			push_warning("BattleRunner: Boss 关但 HUD 没有 set_wave_text()，波次栏会显示成普通关")
+	elif _hud.has_method("set_total_waves"):
 		_hud.call("set_total_waves", director.waves.size())
 	else:
 		push_warning("BattleRunner: HUD 没有 set_total_waves()，波次总数会退回读 data/waves/index.json")
@@ -642,13 +830,41 @@ func _bind_card_bar() -> void:
 		_card_bar.connect(&"tower_card_selected", _on_tower_card_selected)
 	if _card_bar.has_signal(&"tower_card_cleared"):
 		_card_bar.connect(&"tower_card_cleared", _on_tower_card_cleared)
+	# 「这次建造用塔牌还是花费用」也是界面内部信号。装配器只收结论，
+	# 不自己去数手牌——数牌要读 GameState.deck 再映射塔型，那是界面一遍就够的事。
+	if _card_bar.has_signal(&"build_mode_changed"):
+		_card_bar.connect(&"build_mode_changed", _on_build_mode_changed)
+	_resync_pending_card()
+
+
+## 向塔牌栏重新问一次「当前塔型该用哪张牌付」。
+##
+## 单点真相在界面里（它读 GameState.deck 判有没有牌、开关开没开），
+## 装配器只是把结论记下来传给 P1。下面三处会主动重问：
+## 绑定时、换塔型时、以及一次建造成功/被拒之后——牌可能刚被消耗掉。
+func _resync_pending_card() -> void:
+	if _card_bar == null or not _card_bar.has_method(&"card_id_for"):
+		_pending_card = &""
+		return
+	var use_card: bool = bool(_card_bar.get(&"use_card_when_available"))
+	if not use_card:
+		_pending_card = &""
+		return
+	_pending_card = StringName(_card_bar.call(&"card_id_for", _pending_tower))
+
+
+## 界面切换了「用塔牌 / 花费用」。信号里带的是界面当下的完整状态，
+## 直接采用，不再自己交叉判断——两处各判一次就会出现界面说免费、装配器扣费。
+func _on_build_mode_changed(use_card: bool, card_id: StringName) -> void:
+	_pending_card = card_id if use_card else &""
+	_refresh_build_hint()
 
 
 func _on_tower_card_selected(tower_id: StringName) -> void:
 	_pending_tower = tower_id
-	var cost := _tower_cost(tower_id)
-	_poke_feedback("已选 %s 型塔 · 造价 %d · 点地面放置" % [_tower_name(tower_id), cost],
-			Color(0.75, 0.83, 0.92, 1.0))
+	# 换塔型之后要重新问界面「这一型有没有牌」，不能沿用上一次的牌。
+	_resync_pending_card()
+	_refresh_build_hint()
 	# 清单 SFX-BUILD-01「进入建造模式」：定位提示，不是确认音。
 	# 挂在「选中塔牌」这一下，因为这就是玩家进入建造模式的动作。
 	var audio = _audio_node()
@@ -656,8 +872,26 @@ func _on_tower_card_selected(tower_id: StringName) -> void:
 		audio.call("play", &"SFX-BUILD-01")
 
 
+## 状态行（建造提示）要跟着「这次花不花费用」变：
+## 有免费券却还写着「造价 30」，玩家会以为扣费没生效。
+func _refresh_build_hint() -> void:
+	if _pending_tower == &"":
+		return
+	_poke_feedback(_build_hint_text(_pending_tower), Color(0.75, 0.83, 0.92, 1.0))
+
+
+func _build_hint_text(tower_id: StringName) -> String:
+	var name_text := _tower_name(tower_id)
+	if _pending_card != &"":
+		return "已选 %s 型塔 · 消耗塔牌 %s，不扣费用 · 点地面放置" % [
+			name_text, String(_pending_card),
+		]
+	return "已选 %s 型塔 · 造价 %d · 点地面放置" % [name_text, _tower_cost(tower_id)]
+
+
 func _on_tower_card_cleared() -> void:
 	_pending_tower = &""
+	_pending_card = &""
 	_clear_feedback_highlight()
 
 
@@ -769,7 +1003,8 @@ func _build_guide_steps() -> Array:
 	})
 
 	steps.append({
-		"text": "准备好之后按 空格 开始第 1 波。撑过全部波次就算守住这一关，按 ESC 随时可以暂停。",
+		"text": "按 空格 开战：Boss 会从地图右侧进入，一路走到左上基地。撑过去就算守住这一关，按 ESC 随时可以暂停。" if _is_boss_encounter()
+				else "准备好之后按 空格 开始第 1 波。撑过全部波次就算守住这一关，按 ESC 随时可以暂停。",
 		"lift": BATTLE_LIFT,
 	})
 
@@ -823,7 +1058,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 而且 _process 里每帧调 placement_reason() 会白跑 choose_facing 的航路扫描。
 	if event is InputEventMouseMotion:
 		if _pending_tower != &"" and not _finished:
-			_preview_hover(battlefield.get_local_mouse_position())
+			_preview_hover(_mouse_logic_point(event))
 		return
 
 	if not event is InputEventMouseButton or not event.pressed:
@@ -839,7 +1074,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _pending_tower == &"" or _finished:
 		return
 
-	var raw := battlefield.get_local_mouse_position()
+	var raw := _mouse_logic_point(event)
 	var stats := TowerData.make(String(_pending_tower))
 	if stats == null:
 		push_error("BattleRunner: 塔型 %s 在 data/towers/towers.json 里没有" % _pending_tower)
@@ -855,9 +1090,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var point: Vector2 = track.slots[slot]
 
-	# 真正的位置合法性、扣费、建塔全部在 P1/P2 里完成，这里只发起。
-	# 失败时 build.placement_result 会发 changed，由 _on_placement_result 显示原因。
-	build.try_build(point, stats)
+	# 真正的位置合法性、扣费/扣牌、建塔全部在 P1/P2 里完成，这里只发起。
+	# 第三个参数是「本次用哪张塔牌付」：非空时 P1 转给 P2 的 debit_with_card()，
+	# 走 consume_tower_card() 消耗牌、不扣费用；空串则维持原来的扣费用路径。
+	# 这里**不自己判断手里还有没有这张牌**：牌可能在选塔之后、点地之前被别的
+	# 入口用掉（技能牌、另一座塔），只有 P2 的 consume_tower_card() 那一刻的
+	# 判定是准的。P1 一旦拒绝，placement_result 会带 reason 回来，由下面显示。
+	build.try_build(point, stats, _pending_card)
 	get_viewport().set_input_as_handled()
 
 
@@ -876,9 +1115,22 @@ func _on_placement_result() -> void:
 	if reason == &"":
 		# 成功：P1 已经把塔建好并发过 tower_built，这里只清高亮。
 		fb.clear_highlight()
+		# 用塔牌建的话，这一下牌已经没了，要立刻把「这次用什么付」重新问一次界面。
+		# 不刷新的话：手里只剩一张 tower_A，建完第一座塔后 _pending_card 还指着它，
+		# 玩家点第二下会拿一张已经不存在的牌去 P2 那里，得到「牌已不可用」——
+		# 一次本可以走费用的建造被白白拦掉。
+		_resync_pending_card()
 		return
 
 	if reason == &"payment_rejected":
+		if _pending_card != &"":
+			# 带牌来却被拒：不是没钱，是这张牌在这期间不能用了（被别处消耗 / 不是这一型）。
+			# 说成「费用不足」会把玩家引到错的方向——他去看费用永远看不出问题。
+			_play_placement_denied(reason)
+			_show_slot(fb, slot, point, "illegal")
+			fb.flash("这张塔牌已不可用，请重新选塔", Color(0.94, 0.62, 0.55, 1.0))
+			_resync_pending_card()
+			return
 		# 钱不够是 P2 拒绝的（P2 已经发过 fee_insufficient），
 		# 这里补一条带塔型的说明，避免「点了没反应」。
 		# 声音不用补：P2 的 fee_insufficient 已经让 audio_feedback 播了 SFX-ECO-04。
@@ -975,9 +1227,28 @@ func _show_slot(fb, slot: int, point: Vector2, state: String) -> void:
 	else:
 		# 没落在任何塔位上时，高亮玩家点的那一格，别让高亮跳到别处。
 		center = point
+	# 投影视角：高亮要贴在**画出来的那块顶面**上，而不是逻辑坐标上。
+	# 逻辑格子是正方形，投到屏幕上是个平行四边形（basis 的第二轴是 (0.14, 0.72)），
+	# 所以取四个角投影后的包围盒；用一个固定边长会框歪，越靠地图边缘越明显。
+	if _map_view != null and is_instance_valid(_map_view):
+		var lift := MAP_VIEW_SLOT_LIFT
+		if track.on_road(center):
+			# 路面上的塔位没有高台（latest_map_view 的 draw_slot 对路面塔位直接 return），
+			# 高亮也贴着地面，抬高的话会漂在路面上方。
+			lift = 0.0
+		var half := BattleTrack.CELL * 0.5
+		var corners := [
+			Vector2(-half, -half), Vector2(half, -half),
+			Vector2(half, half), Vector2(-half, half),
+		]
+		var rect := Rect2(_map_view.call(&"project", center + corners[0], lift), Vector2.ZERO)
+		for corner in corners:
+			rect = rect.expand(_map_view.call(&"project", center + corner, lift))
+		fb.show_highlight(rect, state)
+		return
 	var side := BattleTrack.CELL * battlefield.scale.x
-	var rect := Rect2(battlefield.to_global(center) - Vector2(side, side) * 0.5, Vector2(side, side))
-	fb.show_highlight(rect, state)
+	var flat := Rect2(battlefield.to_global(center) - Vector2(side, side) * 0.5, Vector2(side, side))
+	fb.show_highlight(flat, state)
 
 
 func _clear_feedback_highlight() -> void:

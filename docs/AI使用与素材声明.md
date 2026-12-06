@@ -22,6 +22,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | M1a | 游戏音效 39 个（编号 M01–M39） | 音效 | 见下方「M1a 依据」（无公开链接，来源为自制 + 付费订阅音效库） | 自制部分：组员原创；商业库部分：Epidemic Sound 付费订阅授权（随作品可商用，非开源许可） | 是（B 类 4 个为片段切割，C 类 6 个为叠加改造，详见说明书 2.3） | `assets/audio/sfx/` |
 | M1b | 游戏 BGM 4 首（`bgm_01` 主菜单 1:35.8、`bgm_02` 选牌组/结算/商店 3:04.9、`bgm_03` 战斗 3:05.3、`bgm_05` 终局 2:25.9） | 音乐 | **待补** | **待补** | 是（m4a/mp3 → ogg 转码；三首做了交叉淡入接循环） | `assets/audio/bgm/` |
+| M1c | 环境与警报音效 3 个：`SFX-AMB-01` 战场底噪、`SFX-AMB-02` 基地低血警报、`SFX-AMB-03` 主菜单底噪 | 音效 | 程序侧程序化波形合成（Python 标准库生成 PCM WAV），无第三方采样、无 AI 音源 | 组员程序化原创，随本作品内嵌分发，不另行授权（保留全部权利） | 否（合成即成品；峰值按清单标定 -20 / -8 / -14 dBFS） | `assets/audio/sfx/` |
 | M2 | Noto Sans SC Regular（思源黑体简体中文子集，暂留兜底，新字体验收后移除） | 字体 | https://github.com/notofonts/noto-cjk | SIL Open Font License 1.1 | 否（原文件，未改字形） | `assets/font/NotoSansSC-Regular.otf` |
 | M3 | 更纱黑体 Sarasa Gothic SC Regular | 字体 | https://github.com/be5invis/Sarasa-Gothic | SIL Open Font License 1.1 | 否（原文件，未改字形） | `assets/font/SarasaGothicSC-Regular.ttf`（界面正文 / 小字） |
 | M4 | 未来荧黑 Glow Sans SC Normal Regular | 字体 | https://github.com/welai/glow-sans | SIL Open Font License 1.1 | 否（原文件，未改字形） | `assets/font/GlowSansSC-Normal-Regular.otf`（标题 / 大字号展示） |
@@ -46,12 +47,12 @@
 | --- | --- | --- |
 | 代码 | 全部由组员编写 | MIT |
 | 美术 | 组员绘制或 AI 辅助后手工重绘 | CC BY 4.0 |
-| 音频 | 见上表 M1a：29 个程序化原创 + 10 个基于付费订阅库加工，**不适用 CC BY 授权**，随作品内嵌分发 | 不另行授权（保留全部权利） |
+| 音频 | 见上表 M1a：29 个程序化原创 + 10 个基于付费订阅库加工；M1c 的 3 个环境/警报为程序侧程序化合成原创；**不适用 CC BY 授权**，随作品内嵌分发 | 不另行授权（保留全部权利） |
 | 文本 | 世界观与叙事由组员原创 | CC BY 4.0 |
 
 ## 四、声明
 
-本项目代码以 MIT 协议开源，美术与文本素材以 CC BY 4.0 授权；**音频素材不适用开源许可**——其中 29 个为组员程序化原创，10 个基于 Epidemic Sound 付费订阅素材加工而成，仅随本作品一同内嵌分发，不得单独提取、转售或再许可（详见 M1a 依据说明书第 4.3 节）。字体使用更纱黑体 Sarasa Gothic SC Regular 与未来荧黑 Glow Sans SC Normal Regular（均为 SIL Open Font License 1.1），另有 Noto Sans SC Regular 暂留兜底；许可声明保留在 `assets/font/README.md`。引用第三方素材均已在上表登记，如后续新增素材，须在提交前补录本表。
+本项目代码以 MIT 协议开源，美术与文本素材以 CC BY 4.0 授权；**音频素材不适用开源许可**——其中 29 个为组员程序化原创，10 个基于 Epidemic Sound 付费订阅素材加工而成，另有 M1c 三条环境底噪/警报为程序侧程序化波形合成原创，仅随本作品一同内嵌分发，不得单独提取、转售或再许可（详见 M1a 依据说明书第 4.3 节）。字体使用更纱黑体 Sarasa Gothic SC Regular 与未来荧黑 Glow Sans SC Normal Regular（均为 SIL Open Font License 1.1），另有 Noto Sans SC Regular 暂留兜底；许可声明保留在 `assets/font/README.md`。引用第三方素材均已在上表登记，如后续新增素材，须在提交前补录本表。
 
 ---
 
