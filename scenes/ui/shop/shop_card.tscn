@@ -22,6 +22,7 @@ theme_override_constants/margin_bottom = 10
 
 [node name="Column" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
 [node name="TitleLabel" type="Label" parent="Margin/Column"]
@@ -33,7 +34,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 theme_override_font/font = ExtResource("font_glow")
 theme_override_font_sizes/font_size = 18
-autowrap_mode = 3
+autowrap_mode = 2
 clip_text = true
 max_lines_visible = 1
 
@@ -47,7 +48,7 @@ horizontal_alignment = 1
 vertical_alignment = 0
 theme_override_colors/font_color = Color(0.78, 0.82, 0.88, 1)
 theme_override_font_sizes/font_size = 13
-autowrap_mode = 3
+autowrap_mode = 2
 clip_text = true
 max_lines_visible = 5
 

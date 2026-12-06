@@ -30,6 +30,9 @@ const TOWERS_PATH := "res://data/towers/towers.json"
 ## 混用会让 consume_tower_card() 报「%s 不能建 %s 塔」。
 const CARDS_PATH := "res://data/cards/cards.json"
 
+## 塔型缩略图，与战场塔 CombatArt 复用同一套 art 目录；id 为 A/B/C/D。
+const TOWER_ART_PATH := "res://scenes/battle/tower/art/tower_%s.png"
+
 ## 单张卡片的尺寸。1280 宽的基准下三张并排不挡中间战场。
 const CARD_SIZE := Vector2(148, 92)
 
@@ -136,12 +139,48 @@ func _make_card(tower: Dictionary) -> Button:
 	card.custom_minimum_size = CARD_SIZE
 	# 卡片是可点的，保持默认 mouse_filter（STOP）；不改成 Ignore。
 	card.toggle_mode = false
-	card.text = "%s\n%s\n%d" % [String(id), display_name, cost]
 	card.tooltip_text = "%s（造价 %d）" % [display_name, cost]
-	# 一个按钮里三行字，对齐和字号只能靠 theme_override。
 	card.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card.add_theme_font_size_override("font_size", 18)
+	card.add_theme_font_size_override("font_size", 15)
 	card.pressed.connect(_on_card_pressed.bind(id))
+
+	# 卡面内部布局：左侧塔型缩略图，右侧塔名 + 费用。
+	# 子节点全部 Ignore 鼠标，点击仍落到 Button 上，避免挡住 pressed。
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 6)
+	card.add_child(hbox)
+
+	var thumb := TextureRect.new()
+	thumb.texture = load(TOWER_ART_PATH % String(id).to_lower())
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumb.custom_minimum_size = Vector2(56, 76)
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(thumb)
+
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(col)
+
+	var name_lbl := Label.new()
+	name_lbl.text = "%s · %s" % [String(id), display_name]
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_lbl.add_theme_font_size_override("font_size", 15)
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(name_lbl)
+
+	var cost_lbl := Label.new()
+	cost_lbl.text = "◈ %d" % cost
+	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cost_lbl.add_theme_font_size_override("font_size", 13)
+	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(cost_lbl)
+
 	return card
 
 
