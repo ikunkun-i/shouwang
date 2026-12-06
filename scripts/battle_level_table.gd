@@ -97,4 +97,14 @@ static func entry_for(station_index: int, with_art: bool = false) -> Dictionary:
 		"paths": content.get("paths", {}),
 		# preview_scene 留着给将来的「关卡缩略图」用，现在没人读。
 		"preview_scene": packed,
+		# ---- 以下三个键只在 Boss 关（encounter_type == "boss"）才有值 ----
+		# 为什么必须原样透传：装配器要据此决定「用哪个 director、波次表是不是真的空」。
+		# 少透传一个键，Boss 关就会退化成「三条航路的普通关，但一条波都没有」——
+		# 那种失败在画面上表现为「按空格什么都不发生」，比报错更难查。
+		"encounter_type": String(content.get("encounter_type", "")),
+		"director_script": content.get("director_script"),
+		"boss_config": content.get("boss_config"),
+		# 美术表现层（P1 的 latest_map_view.gd 那一支）。现在没有接，
+		# 但键留在这里，将来接的时候装配器不用再回来改这张表。
+		"presentation_script": content.get("presentation_script"),
 	}

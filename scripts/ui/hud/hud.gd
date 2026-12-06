@@ -25,6 +25,9 @@ var _has_battle_started: bool = false
 ## 总数是否已由外部（战斗装配器）告知。告知过就不再读 JSON 覆盖。
 var _total_from_source: bool = false
 
+## 波次栏被固定成一句话时的内容（Boss 战用）。空字符串表示走正常计数。
+var _wave_text_override: String = ""
+
 @onready var _fee_label: Label = %FeeLabel
 @onready var _tokens_label: Label = %TokensLabel
 @onready var _wave_label: Label = %WaveLabel
@@ -68,7 +71,27 @@ func set_total_waves(total: int) -> void:
 	_total_from_source = true
 	_has_battle_started = false
 	_current_wave = 0
+	# 换关时把上一关固定下来的那句话（Boss 战）撤掉，否则普通关也会显示「Boss 战」。
+	_wave_text_override = ""
 	_refresh_wave()
+
+
+## 直接把波次栏写成一句话（Boss 战用）。
+##
+## 为什么不是「set_total_waves(1)」凑数：Boss 关根本没有波次推进，
+## 写「第 1 波 / 共 1 波」会让玩家站着等第二波，而实际上按空格就开始打了。
+## 为什么需要 `_wave_text_override`：`wave_started` 到达时 `_refresh_wave()`
+## 会把文案覆盖回「第 X 波 / 共 Y 波」，Boss 关只要一开打就又变回普通关的样子。
+func set_wave_text(text: String) -> void:
+	_wave_text_override = text
+	_wave_label.text = text
+
+
+## 撤掉 set_wave_text() 写的那句话，回到正常的波次计数。
+## 同一局里不会用到（一关打完就换场景），但重新调用 set_total_waves() 时
+## 必须顺手清掉，否则「上一关是 Boss、这一关是普通关」会一直显示 Boss 战。
+func clear_wave_text() -> void:
+	_wave_text_override = ""
 
 
 # ---------------------------------------------------------------- 刷新逻辑
@@ -116,6 +139,12 @@ func _refresh_station() -> void:
 
 
 func _refresh_wave() -> void:
+	# 波次栏被固定成一句话时（Boss 战），任何刷新都不要覆盖它。
+	# 这条必须排在最前：Boss 关里 wave_started 也会来（BossDirector 开局发一条），
+	# 落到下面任一条分支都会把「Boss 战」改回「第 1 波」。
+	if _wave_text_override != "":
+		_wave_label.text = _wave_text_override
+		return
 	if not _has_battle_started:
 		_wave_label.text = "未开战"
 		return

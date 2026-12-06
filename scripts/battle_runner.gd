@@ -63,7 +63,15 @@ const GROUND_TEXTURES := preload("res://scenes/battle/track/art/ground_textures.
 ## @onready 在 _ready() 之前就赋值，那时拿到的是场景里写死的 level_i_1_1。
 var track: BattleTrack = null
 @onready var build: BuildSystem = $BuildSystem
-@onready var director: WaveDirector = $WaveDirector
+## 谁在推进这一关，也是运行期决定的：普通关用场景里那个 WaveDirector，
+## Boss 关换成 P1 的 BossDirector（见 _install_director）。
+## 只有 @onready 的话，Boss 关换完节点这个变量还指着被释放的旧对象，
+## 症状是「按空格没反应」或「踩已释放对象」，而错误行号落在 P1 的文件里。
+var director: WaveDirector = null
+
+## 本关内容（_install_level 的返回）。留一份给 HUD 与提示文案用：
+## 「这一关是不是 Boss 战」要问它，而不是回头再查一次表。
+var _level: Dictionary = {}
 
 ## 战斗事实的中转站。P1 的 CombatEvents 支持外挂一个 Callable（forward_fact），
 ## 这个槽由 P2 的 CombatFactsBridge 占住（见 _attach_facts_bridge），
@@ -120,6 +128,11 @@ func _ready() -> void:
 	#    必须在 P1 的依赖注入之前做——build.track 与 director.track
 	#    都要拿到**换完之后**的那一份，否则会把旧的 level_i_1_1 塞进去。
 	var level := _install_level()
+	_level = level
+
+	# 0.5 决定这一关由谁推进：普通关是 WaveDirector，Boss 关是 P1 的 BossDirector。
+	#     必须排在依赖注入之前——下面 build/director 的槽都要赋给**换完之后**的那个对象。
+	_install_director(level)
 
 	# 1. P1 的依赖注入槽（顺序与 P1 自己的 local_runner 保持一致，便于对照排查）
 	build.track = track
@@ -133,12 +146,25 @@ func _ready() -> void:
 	director.events = events
 	director.on_finished = _on_battle_finished
 
+	# Boss 关只启用第 1 座基地。P1 的 BossDirector.start() 里有
+	# `assert(bases.size() == 1)`，多塞一个会在按空格的瞬间断言失败、整局停住；
+	# 而 Boss 关的地图本来也只有左上一个基地，其余两个留在场上只会显示成
+	# 「打不掉的空基地」，玩家会以为自己漏了什么。
+	var boss_encounter := _is_boss_encounter()
+	var base_limit := 1 if boss_encounter else 3
 	for id in range(1, 4):
 		var node := battlefield.get_node_or_null("基地%d" % id)
 		if node == null:
 			push_error("BattleRunner: 场景缺少 基地%d 节点，基地失守判定会失效" % id)
 			continue
 		var base := node as BattleBase
+		if id > base_limit:
+			# 不 append 进 director.bases、也不接 on_lost：它既不会被扣点，
+			# 也不会参与「所有基地失守才失败」的判定。
+			base.visible = false
+			base.set_process(false)
+			continue
+		base.visible = true
 		base.events = events
 		base.on_lost = director.base_destroyed
 		# 点数口径交给 P2 的配置（P1 交接文档写明「按 P2 配置 configure_points」）。
@@ -169,8 +195,9 @@ func _ready() -> void:
 	_spawn_hud()
 	_bind_card_bar()
 
-	# 6. 提示怎么开始
-	_poke_feedback("按 空格 开始第 1 波", Color(0.98, 0.86, 0.55, 1.0))
+	# 6. 提示怎么开始。Boss 关不是「第 1 波」，说了玩家会以为还有更多波。
+	var hint := "按 空格 开战：Boss 会从地图右侧进入，守住左上基地" if _is_boss_encounter() else "按 空格 开始第 1 波"
+	_poke_feedback(hint, Color(0.98, 0.86, 0.55, 1.0))
 	set_process_unhandled_input(true)
 
 	# 6.5 战斗内的「开火 / 受击 / 塔被打掉」三音。
@@ -253,6 +280,63 @@ func _ready_station_count() -> int:
 	if script == null:
 		return 0
 	return int(script.call("ready_count"))
+
+
+# ============================================================
+# 装配：谁在推进这一关（普通波次 / Boss）
+# ============================================================
+
+## 这一关是不是 Boss 战。判定只看关卡内容里的 `encounter_type`，
+## 不看关号——关号是 P2 的配置，将来 Boss 挪到第 5 站也不用改这里。
+func _is_boss_encounter() -> bool:
+	return String(_level.get("encounter_type", "")) == "boss"
+
+
+## 按 encounter_type 决定用哪个 director，必要时把场景里的 WaveDirector 换掉。
+##
+## 为什么不在 battle_formal.tscn 里直接放一个 BossDirector：
+##   一个场景要同时服务普通关与 Boss 关。放两个节点、按关隐藏，
+##   等于让「哪个节点在跑」变成需要同步的第二份状态；而换节点是**一次性**的，
+##   换完之后 director 变量就只指着一个活着的对象，不存在「两个都在跑」。
+##
+## 为什么 BossDirector 用 P1 给的 `director_script` 现场 new 而不是 preload：
+##   P1 在 boss_level() 里已经把脚本作为资源给出来了，
+##   它换实现时我这边不用改；写死路径就等于把 P1 的文件名抄进了 P3 的代码。
+func _install_director(level: Dictionary) -> void:
+	director = get_node_or_null("WaveDirector") as WaveDirector
+	if director == null:
+		# 场景里没有 WaveDirector 时仍然要有一个能跑的，否则下面每一行注入都会崩。
+		director = WaveDirector.new()
+		director.name = "WaveDirector"
+		add_child(director)
+	if not _is_boss_encounter():
+		return
+
+	var boss_script := level.get("director_script") as GDScript
+	if boss_script == null:
+		push_error("BattleRunner: 本关是 Boss 战，但关卡内容里没有 director_script，退回普通波次推进（Boss 不会出场）")
+		return
+	var boss: WaveDirector = boss_script.new() as WaveDirector
+	if boss == null:
+		push_error("BattleRunner: %s 不是 WaveDirector 的子类，Boss 战退回普通波次推进" % boss_script.resource_path)
+		return
+
+	# BossDirector 的数值来自 P1 的 boss_config（`scripts/data/level4_boss.tres`）。
+	# 拿不到就用它自己的默认 BossData：能打但数值是占位值，比直接不刷 Boss 好。
+	var tuning = level.get("boss_config")
+	if tuning != null and boss.get("tuning") != null:
+		boss.set("tuning", tuning)
+
+	boss.name = "BossDirector"
+	add_child(boss)
+	# 旧的那个从树上摘掉并释放：留着它 $WaveDirector 仍能被取到，
+	# 将来有人按名字找 director 会拿到那个不跑的。
+	var old := get_node_or_null("WaveDirector")
+	if old != null:
+		remove_child(old)
+		old.queue_free()
+	director = boss
+	print("[BattleRunner] 本关是 Boss 战，推进器换成 %s" % boss_script.resource_path)
 
 
 ## 给一个基地启用点数模式，点数取 P2 的配置。
@@ -338,10 +422,13 @@ func _apply_field_transform(level: Dictionary) -> void:
 ## 数量对不上时按少的来并警告：宁可基地少一个能打，也不要因为内容里多写一个而崩。
 func _place_bases(level: Dictionary) -> void:
 	var spots: Array = level.get("bases", [])
-	var in_scene := 0
-	for id in range(1, 4):
-		if battlefield.get_node_or_null("基地%d" % id) != null:
-			in_scene += 1
+	# Boss 关只启用第一座基地（见 _ready 里的 base_limit），
+	# 场景里另外两个是有意关掉的，不该被当成「数量对不上」报出来。
+	var in_scene := 1 if _is_boss_encounter() else 0
+	if not _is_boss_encounter():
+		for id in range(1, 4):
+			if battlefield.get_node_or_null("基地%d" % id) != null:
+				in_scene += 1
 	if spots.size() != in_scene:
 		push_warning("BattleRunner: 关卡内容写了 %d 个基地，场景里有 %d 个，按少的来" % [spots.size(), in_scene])
 	for index in range(mini(spots.size(), in_scene)):
@@ -357,6 +444,15 @@ func _place_bases(level: Dictionary) -> void:
 ## wave_resources 里读出来的），再绕一遍路径只会多一次可能失败的加载。
 ## 空数组时退回 @export 的兜底波次——否则 director 会「一开打就胜利」。
 func _waves_of(level: Dictionary) -> Array[WaveData]:
+	# Boss 关的波次表**本来就是空的**（P1 的 boss_level() 里 `"waves": []`），
+	# 因为 BossDirector 重写了 start()，不靠波次表放怪。
+	# 这里若照普通关那条「空就退回兜底波次」的路走，
+	# 会把 test_wave_01~03 塞给 BossDirector，虽然它不看，
+	# 但 HUD 会显示「第 1 波 / 共 3 波」——玩家会以为这是个三波关，
+	# 打完却直接跳结算，看成「波次没播完就结束了」。
+	# 所以 Boss 关在这里就要停：返回空，让 HUD 显示成 Boss 战。
+	if String(level.get("encounter_type", "")) == "boss":
+		return []
 	var result: Array[WaveData] = []
 	var given: Array = level.get("waves", [])
 	for item in given:
@@ -624,7 +720,15 @@ func _spawn_hud() -> void:
 	# `data/waves/index.json` 是单关索引（`level: 1`，total_waves = 3），
 	# 一旦进到 4 波那关就会显示「第 4 波 / 共 3 波」。
 	# director.waves 是装配器刚刚注入的本关真表，是这里唯一的可信来源。
-	if _hud.has_method("set_total_waves"):
+	if _is_boss_encounter():
+		# Boss 关没有波次，set_total_waves(0) 会被 HUD 拒绝（总数必须大于 0），
+		# 之后它会退回读 data/waves/index.json 显示「共 3 波」——玩家会以为还有三波。
+		# 所以 Boss 关改走一句固定文案，不喂波次数。
+		if _hud.has_method("set_wave_text"):
+			_hud.call("set_wave_text", "Boss 战")
+		else:
+			push_warning("BattleRunner: Boss 关但 HUD 没有 set_wave_text()，波次栏会显示成普通关")
+	elif _hud.has_method("set_total_waves"):
 		_hud.call("set_total_waves", director.waves.size())
 	else:
 		push_warning("BattleRunner: HUD 没有 set_total_waves()，波次总数会退回读 data/waves/index.json")
@@ -769,7 +873,8 @@ func _build_guide_steps() -> Array:
 	})
 
 	steps.append({
-		"text": "准备好之后按 空格 开始第 1 波。撑过全部波次就算守住这一关，按 ESC 随时可以暂停。",
+		"text": "按 空格 开战：Boss 会从地图右侧进入，一路走到左上基地。撑过去就算守住这一关，按 ESC 随时可以暂停。" if _is_boss_encounter()
+				else "准备好之后按 空格 开始第 1 波。撑过全部波次就算守住这一关，按 ESC 随时可以暂停。",
 		"lift": BATTLE_LIFT,
 	})
 
