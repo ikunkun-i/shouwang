@@ -33,7 +33,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 theme_override_font/font = ExtResource("font_glow")
 theme_override_font_sizes/font_size = 18
-autowrap_mode = 2
+autowrap_mode = 3
 clip_text = true
 max_lines_visible = 1
 
@@ -47,7 +47,7 @@ horizontal_alignment = 1
 vertical_alignment = 0
 theme_override_colors/font_color = Color(0.78, 0.82, 0.88, 1)
 theme_override_font_sizes/font_size = 13
-autowrap_mode = 2
+autowrap_mode = 3
 clip_text = true
 max_lines_visible = 5
 
@@ -72,4 +72,5 @@ custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "购买"
 theme_override_font_sizes/font_size = 16
+
 
