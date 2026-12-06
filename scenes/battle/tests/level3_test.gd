@@ -37,13 +37,13 @@ func run() -> void:
 			enemy.move_along_route(track.route_length(route,variant)+100)
 			for i in range(3):
 				check(layout.director.bases[i].health==health[i]-(layout.director.bases[i].leak_damage if i==route else 0), "只扣目标基地")
-	var point := Vector2(-60,-150)
+	var point := Vector2(-150,0)
 	var tower: BattleTower = layout.build.place_fixture(point, TowerData.make("A"))
 	check(tower!=null, "合法塔位可放置")
 	check(layout.build.place_fixture(point,TowerData.make("A"))==null, "占用不能重复放置")
 	tower.take_damage(100000)
 	check(track.is_available(track.nearest_slot(point)), "塔死亡立即释放")
-	check(layout.build.place_fixture(point,TowerData.make("B"))!=null, "已释放塔位可复用")
+	check(layout.build.place_fixture(point,TowerData.make("C"))!=null, "已释放塔位可复用")
 	layout.queue_free()
 	await process_frame
 	var reset := make_battle(true)
@@ -70,6 +70,8 @@ func run() -> void:
 			director._physics_process(1.0/60.0)
 			elapsed += 1.0/60.0
 			if int(elapsed*60)%60==0: await process_frame
+		if not director.finished:
+			for enemy in director.live_enemies(): print("STALLED ",enemy.data.kind," at=",enemy.position," target=",enemy.target.position if is_instance_valid(enemy.target) else Vector2.INF)
 		check(battle.result==("胜利" if defenses else "失败"), "有防御胜利/无防御失败")
 		if defenses:
 			check(director.killed+director.leaked==33, "33名敌人全部结算")

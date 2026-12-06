@@ -27,7 +27,8 @@ func placement_reason(point: Vector2, stats: TowerData) -> StringName:
 	if not track.is_available(slot):
 		return &"occupied"
 	var center := track.slots[slot]
-	if not stats.kind in ["B", "D"] and track.trench_cells.has(center): return &"trench_only"
+	# All road cells, including pre-authored slots, are reserved for B/D.
+	if stats.kind in ["A", "C"] and track.on_road(center,BattleTrack.CELL-0.001): return &"road_forbidden"
 	if stats.kind in ["B", "D"]:
 		if not track.on_road(center): return &"road_required"
 		if enemy_source.is_valid():

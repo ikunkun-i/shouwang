@@ -1,6 +1,11 @@
 class_name BattleEnemy
 extends Node2D
 const HALF_SIZE := 12.5
+var art_time := 0.0
+var art_distance := 0.0
+var art_moving := false
+var art_left := false
+var art_attack := 0.0
 var data: EnemyData
 var health: float
 var track: BattleTrack
@@ -31,6 +36,7 @@ func configure(stats: EnemyData, route: int, route_track: BattleTrack, variant: 
 	route_variant = variant
 	track = route_track
 	position = track.sample(route_id, 0.0, route_variant)
+	art_left = track.direction_at(route_id,0.0,route_variant).x<0
 	cooldown = data.attack_interval
 
 func remaining_distance() -> float:
@@ -61,8 +67,12 @@ func select_target() -> void:
 func _physics_process(delta: float) -> void:
 	if dead or data == null:
 		return
+	art_moving = false
+	hit_flash = maxf(0.0,hit_flash-delta)
+	art_attack = maxf(0.0,art_attack-delta)
 	blink_flash = maxf(0.0,blink_flash-delta)
 	if update_status(delta): return
+	art_time += delta
 	# 忍者先走到真实接触点，再尝试一次越塔；不在进入攻击范围时提前触发。
 	if data.kind == "N" and not blink_used:
 		move_along_route(data.speed*slow_factor*delta)
@@ -73,7 +83,6 @@ func _physics_process(delta: float) -> void:
 		if not blocked:
 			queue_redraw()
 			return
-	hit_flash = maxf(0.0, hit_flash - delta)
 	scan_time += delta
 	if scan_time >= 1.0 / 30.0:
 		scan_time = fmod(scan_time, 1.0 / 30.0)
@@ -82,6 +91,8 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(target) and can_attack(target):
 		cooldown -= delta
 		if cooldown <= 0.0:
+			art_attack = 0.35
+			art_left = target.position.x < position.x
 			target.take_damage(data.attack)
 			cooldown = data.attack_interval
 	else:
@@ -117,6 +128,9 @@ func move_along_route(distance: float) -> void:
 						permitted = gap
 						blocked = true
 						blocking_tower = tower
+		art_moving = permitted>0.0001
+		art_distance += permitted
+		if absf(direction.x)>0.1: art_left = direction.x<0
 		progress += permitted
 		position = track.sample(route_id, progress, route_variant)
 		remaining -= permitted
@@ -136,6 +150,7 @@ func take_damage(amount: float, special: bool = false) -> void:
 	queue_redraw()
 	if health <= 0.0:
 		dead = true
+		CombatArt.death(self,false)
 		if on_killed.is_valid():
 			on_killed.call(self)
 		queue_free()
@@ -151,22 +166,7 @@ func arrive() -> void:
 func _draw() -> void:
 	if data == null:
 		return
-	var shade := Color({"A":"ed9a6c","B":"e7d778","C":"8fc8db","N":"c192ee"}.get(data.kind,"eeeeee")) if hit_flash <= 0 else Color.WHITE
-	if data.invisible:
-		shade.a = 0.45
-	if data.invisible:
-		draw_rect(Rect2(-12.5,-12.5,25,25), shade, false, 1.5)
-	else:
-		draw_rect(Rect2(-12.5,-12.5,25,25), shade)
-	if data.kind == "B":
-		draw_circle(Vector2.ZERO, 6, Color("22272c"))
-	elif data.kind == "C":
-		draw_line(Vector2(-7,-7), Vector2(7,7), shade, 1.5)
-		draw_line(Vector2(-7,7), Vector2(7,-7), shade, 1.5)
-	else:
-		draw_rect(Rect2(-5,-5,10,10), Color("343b42"))
-	draw_rect(Rect2(-12.5,-17,25*health/data.max_health,2), shade)
-	draw_string(ThemeDB.fallback_font,Vector2(-4,4),data.kind,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.BLACK)
+	CombatArt.enemy_draw(self,data.kind,Vector2.ZERO,1.0,CombatArt.frame_for(self),art_left,Color(1,1,1,0.65 if data.invisible else 1.0))
 
 func update_status(delta: float) -> bool:
 	var was_frozen := frozen_left > 0.0
