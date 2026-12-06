@@ -16,6 +16,7 @@ var cooldown := 0.0
 var flash := 0.0
 var last_hit := Vector2.ZERO
 var dead := false
+var hit_flash := 0.0
 
 func configure(stats: TowerData, direction: Vector2) -> void:
 	base_data = stats.duplicate()
@@ -87,6 +88,8 @@ func _physics_process(delta: float) -> void:
 			haste_multiplier = 1.0
 			refresh_upgrades()
 	flash = maxf(0.0, flash - delta)
+	hit_flash = maxf(0.0,hit_flash-delta)
+	queue_redraw()
 	if data.attack <= 0.0:
 		return
 	if data.kind == "C":
@@ -131,10 +134,12 @@ func attack_target() -> void:
 func take_damage(amount: float, bypass_armor: bool = false) -> void:
 	if dead:
 		return
+	hit_flash = 0.25
 	health = maxf(0.0, health - maxf(0.0, amount - (0.0 if bypass_armor else data.armor)))
 	queue_redraw()
 	if health <= 0.0:
 		dead = true
+		CombatArt.death(self,true)
 		if on_destroyed.is_valid():
 			on_destroyed.call(self)
 		queue_free()
@@ -142,25 +147,12 @@ func take_damage(amount: float, bypass_armor: bool = false) -> void:
 func _draw() -> void:
 	if data == null:
 		return
-	draw_rect(Rect2(-14,-14,28,28), Color("dce0e3"))
-	draw_rect(Rect2(-14,-14,28,28), Color("ffffff"), false, 1.0)
-	match data.kind:
-		"A":
-			draw_line(Vector2.ZERO, facing * 20, Color("ffffff"), 6.0)
-			draw_circle(Vector2.ZERO, 6, Color("42484d"))
-		"B":
-			for shift in [-7.0, 0.0, 7.0]:
-				draw_line(Vector2(-10,shift), Vector2(10,shift), Color("646b70"), 3)
-		"C":
-			draw_arc(Vector2.ZERO, 9, 0, TAU, 24, Color("42484d"), 2)
-			draw_circle(Vector2.ZERO, 3, Color("42484d"))
-	var side := Vector2(-facing.y, facing.x)
-	draw_colored_polygon(PackedVector2Array([facing*12, facing*7+side*3, facing*7-side*3]), Color("20252a"))
-	draw_rect(Rect2(-14,-20,28,3), Color("333a40"))
-	draw_rect(Rect2(-14,-20,28*health/data.max_health,3), Color("ffffff"))
-	if flash > 0.0:
-		if data.kind == "C":
-			draw_rect(Rect2(-data.box_size * 0.5, data.box_size), Color(1,1,1,0.16))
-			draw_rect(Rect2(-data.box_size * 0.5, data.box_size), Color.WHITE, false, 1.0)
-		else:
-			draw_line(Vector2.ZERO, last_hit, Color.WHITE, 1.2)
+	var dims: Vector2 = {"A":Vector2(36,43),"B":Vector2(31,40),"C":Vector2(30,54),"D":Vector2(34,28)}[data.kind]
+	var offset := -facing*flash*18 if data.kind=="A" else Vector2.ZERO
+	draw_texture_rect(CombatArt.tower_texture(data.kind),Rect2(Vector2(-dims.x/2,-dims.y*0.9)+offset,dims),false,Color(1.4,1.25,1.1) if hit_flash>0 else Color.WHITE)
+	if hit_flash>0: draw_arc(Vector2(0,-15),19,PI,TAU,24,Color(0.4,0.85,1,hit_flash*3),2,true)
+	if flash>0:
+		if data.kind in ["C","D"]: draw_arc(Vector2.ZERO,45 if data.kind=="C" else 28,0,TAU,32,Color(0.3,0.9,1,flash*5),2,true)
+		else: draw_line(Vector2(0,-20),last_hit,Color("ffe3a3"),2,true)
+	draw_rect(Rect2(-11,5,22,2),Color("152229"))
+	draw_rect(Rect2(-11,5,22*health/data.max_health,2),Color("79d6e6"))

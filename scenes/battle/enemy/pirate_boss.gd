@@ -117,6 +117,7 @@ func demolish() -> void:
 	skill_used.emit("摧毁",points)
 
 func gun_tick_damage() -> void:
+	art_attack = 0.35
 	# 每次射击清理被其它攻击销毁的引用，最多三座；被消灭后补选新目标。
 	gun_targets = gun_targets.filter(func(t) -> bool: return is_instance_valid(t) and not t.dead)
 	for tower in shuffled_towers(tuning.gun_radius):
@@ -130,7 +131,10 @@ func gun_tick_damage() -> void:
 
 func _physics_process(delta: float) -> void:
 	if dead or data == null: return
+	art_moving = false
+	art_attack = maxf(0.0,art_attack-delta)
 	if update_status(delta): return
+	art_time += delta
 	entrance_sweep()
 	hit_flash = maxf(0.0,hit_flash-delta)
 	overclock_left = maxf(0.0,overclock_left-delta)
@@ -171,6 +175,7 @@ func take_damage(amount: float, _special: bool = false) -> void:
 		enter_second_phase()
 	if health<=0:
 		dead = true
+		CombatArt.death(self,false)
 		if on_killed.is_valid(): on_killed.call(self)
 		queue_free()
 	queue_redraw()
