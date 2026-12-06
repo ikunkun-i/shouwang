@@ -8,7 +8,7 @@
     {
       "id": "tower_A",
       "kind": "tower",
-      "name": "直线输出塔",
+      "name": "战塔",
       "tower_type": "A",
       "price": 3,
       "desc": "沿朝向覆盖整条射线的单体输出",
@@ -17,7 +17,7 @@
     {
       "id": "tower_B",
       "kind": "tower",
-      "name": "阻挡塔",
+      "name": "盾塔",
       "tower_type": "B",
       "price": 2,
       "desc": "高生命值，阻挡敌人前进，不主动攻击",
@@ -26,11 +26,20 @@
     {
       "id": "tower_C",
       "kind": "tower",
-      "name": "范围输出塔",
+      "name": "力场高塔",
       "tower_type": "C",
       "price": 5,
-      "desc": "锁定一个目标后，对范围内全部敌人结算 350 特殊伤害",
+      "desc": "锁定一个目标后，对 3×3 范围结算 350 特殊伤害",
       "_price_status": "2026-12-03 重定价：5 代币（大件，要攒 1–2 关）"
+    },
+    {
+      "id": "tower_D",
+      "kind": "tower",
+      "name": "粉碎沟壕",
+      "tower_type": "D",
+      "price": 4,
+      "desc": "近身接触群伤，包含隐身；占道路一格，不可阻挡 Boss/隐身",
+      "_price_status": "2026-12-06 新增 D：4 代币（商店塔牌），造价 150 与 C 同级"
     }
   ],
   "skill_cards": [
