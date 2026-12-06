@@ -1,11 +1,14 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scenes/boot/main_menu.gd" id="1_menu"]
 [ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="font_glow"]
+[ext_resource type="Texture2D" path="res://scenes/battle/track/art/level2_ground.png" id="tex_bg"]
 
-; 占位用的柔光与横光带：美术的正式背景图还没进仓库（assets/ui/ 是空的），
-; 先用手绘渐变把草图那种「中间一团光、标题压在一道光上」的氛围搭出来。
-; 正式背景图一到，把这两个节点删掉、给 Art 挂上贴图即可，布局不用动。
+; 背景：用关卡里现成的手绘地形图当底图（2730×1536，本来就是 16:9），压暗后铺满。
+; 为什么不用「等美术出图」：这张图是游戏世界里真实存在的地面，直接拿来当主菜单背景
+; 既不额外增加包体（这张图本来就在包里，第 2 站要用），也不会看起来像占位。
+; 下面那层 Bloom 柔光和 Streak 横光带保留——它们是标题的氛围，跟背景不冲突。
+; 真出了专门的标题图，只改 Art 的 texture 一行即可。
 [sub_resource type="Gradient" id="Gradient_bloom"]
 offsets = PackedFloat32Array(0, 0.55, 1)
 colors = PackedColorArray(1, 0.98, 0.94, 1, 1, 0.97, 0.92, 0.42, 1, 0.97, 0.92, 0)
@@ -54,8 +57,22 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+modulate = Color(1, 1, 1, 0.62)
+texture = ExtResource("tex_bg")
 expand_mode = 1
 stretch_mode = 6
+
+; 压暗层：底图本身是明亮的绿野，直接上会让白字发飘。
+; 这一层只压背景，不压 Art 上面的 Bloom / Streak / Title，所以标题的辉光不受影响。
+[node name="Scrim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.024, 0.031, 0.043, 0.55)
 
 [node name="Bloom" type="TextureRect" parent="."]
 layout_mode = 1
