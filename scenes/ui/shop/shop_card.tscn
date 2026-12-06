@@ -5,16 +5,19 @@
 [ext_resource type="FontFile" uid="uid://gmcjsrkfp1mx" path="res://assets/font/GlowSansSC-Normal-Regular.otf" id="font_glow"]
 
 [node name="ShopCard" type="PanelContainer"]
-custom_minimum_size = Vector2(172, 156)
-offset_right = 172.0
-offset_bottom = 156.0
+custom_minimum_size = Vector2(176, 280)
+offset_right = 176.0
+offset_bottom = 280.0
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.0
+clip_contents = true
 script = ExtResource("1_card")
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 2
-theme_override_constants/margin_left = 10
+theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
+theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 10
 
 [node name="Column" type="VBoxContainer" parent="Margin"]
@@ -23,20 +26,30 @@ theme_override_constants/separation = 6
 
 [node name="TitleLabel" type="Label" parent="Margin/Column"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 text = "卡名"
 horizontal_alignment = 1
+vertical_alignment = 1
 theme_override_font/font = ExtResource("font_glow")
-autowrap_mode = 2
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 1
 
 [node name="SubtitleLabel" type="Label" parent="Margin/Column"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
 size_flags_vertical = 3
 text = "数值摘要"
 horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
+vertical_alignment = 0
+theme_override_colors/font_color = Color(0.78, 0.82, 0.88, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 5
 
 [node name="Spacer" type="Control" parent="Margin/Column"]
 custom_minimum_size = Vector2(0, 4)
@@ -45,12 +58,19 @@ mouse_filter = 2
 
 [node name="PriceLabel" type="Label" parent="Margin/Column"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 text = "◈ 0"
 horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 18
 script = ExtResource("2_price")
 
 [node name="BuyButton" type="Button" parent="Margin/Column"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "购买"
+theme_override_font_sizes/font_size = 16
+
+
