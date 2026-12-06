@@ -57,6 +57,12 @@ const GROUND_TEXTURES := preload("res://scenes/battle/track/art/ground_textures.
 ## 做成 @export 而不是读配置：这是「这一版发给谁看」的取舍，不是数据。
 @export var with_art := false
 
+## 投影表现层里「塔位高台」相对地面的抬升量。
+## 数值来自 P1 的 `scenes/battle/track/latest_map_view.gd:14` 的 `const HEIGHT := 12.0`。
+## 常量不能被 get() 读到，所以这里抄一份——**只有高亮框的位置依赖它**，
+## 塔位、判定、点击全都不依赖。P1 改了这个数，高亮会上下偏 12×缩放 像素（约 13 像素）。
+const MAP_VIEW_SLOT_LIFT := 12.0
+
 @onready var battlefield: Node2D = $Battlefield
 ## 航路不再用 @onready 绑定：第 2 站以后要走不同的航路场景，
 ## 装配的第一步就是把它换掉，换完再赋给这个变量（见 _install_level）。
@@ -72,6 +78,19 @@ var director: WaveDirector = null
 ## 本关内容（_install_level 的返回）。留一份给 HUD 与提示文案用：
 ## 「这一关是不是 Boss 战」要问它，而不是回头再查一次表。
 var _level: Dictionary = {}
+
+## 投影表现层（P1 的 `latest_map_view.gd` / `level4_view.gd`）的实例。
+## 为空 = 场景里那套俯视表现，鼠标直接用 Battlefield 的局部坐标；
+## 非空 = 整张地图被一个仿射投影斜过来画，**鼠标必须先逆投影**再去找塔位。
+## 为什么必须成对改：P1 那层自己写着「地面、平台、占位单位共用投影；点击先逆投影」，
+## 意思是「画出来的位置」和「逻辑坐标」不再相等。只挂层不改点击，
+## 玩家看着格子点下去会落到隔壁；只改点击不挂层，又会在正常视角下算错。
+var _map_view: Node2D = null
+
+## P1 表现层里的调试信息（关卡名、按键说明、底部提示条）开关。
+## 那一层用 `battle.get("clean_view") != true` 判断要不要画，而正式界面有自己的 HUD，
+## 两套提示叠在一起会互相盖住，所以接上表现层时置 true。
+var clean_view := false
 
 ## 战斗事实的中转站。P1 的 CombatEvents 支持外挂一个 Callable（forward_fact），
 ## 这个槽由 P2 的 CombatFactsBridge 占住（见 _attach_facts_bridge），
@@ -269,6 +288,8 @@ func _install_level() -> Dictionary:
 
 	_apply_field_transform(level)
 	_place_bases(level)
+	# 表现层排在最后挂：它要读 track.slots 算投影，航路必须已经是换完的那一份。
+	_mount_map_view(level)
 
 	print("[BattleRunner] 本关内容：第 %d 站 · %s" % [
 			int(level.get("index", 0)) + 1,
@@ -440,6 +461,63 @@ func _place_bases(level: Dictionary) -> void:
 		if node == null:
 			continue
 		node.position = spots[index]
+
+
+# ============================================================
+# 装配：投影表现层（画一套斜视地图，点击要逆投影）
+# ============================================================
+
+## 挂上 P1 的投影表现层。
+##
+## 只在 `with_art` 打开、且关卡内容给了 `presentation_script` 时挂；
+## 其余情况什么都不做，`_map_view` 保持 null，后面的鼠标换算走原来那条路。
+##
+## 挂上之后必须把 `battlefield` 整个藏起来：那一层自己画地面、路面、塔位、
+## 基地、塔、敌人（见 latest_map_view.gd 的 _draw），而 P1 的原生节点也在画自己。
+## 不藏就会同一座塔画两遍——一次在塔位坐标上，一次在投影后的位置，
+## 看起来像「每座塔都有个影子分身在别处」。
+func _mount_map_view(level: Dictionary) -> void:
+	if _map_view != null and is_instance_valid(_map_view):
+		_map_view.queue_free()
+		_map_view = null
+	if not with_art:
+		return
+	var script: Variant = level.get("presentation_script")
+	if script == null:
+		# 这一关 P1 没给表现层（比如只有白模）。不是错误：退回俯视表现即可。
+		return
+
+	var view := script.new() as Node2D
+	if view == null:
+		push_error("BattleRunner: presentation_script 不是能实例化的 Node2D，本关退回俯视表现")
+		return
+	# 那一层的契约：battle 指向装配器自己（它按 battle.track / battle.build /
+	# battle.director 取数据画），station 决定用哪张地面图、哪套塔位配色。
+	view.set("battle", self)
+	view.set("station", int(level.get("index", GameState.station_index)))
+	add_child(view)
+	battlefield.hide()
+	# prepare() 会按 track.slots 与全部航路点算投影；早算晚算结果一样，
+	# 但先算一次能让第一帧就画对，不必等第一次 project() 才懒初始化。
+	view.call("prepare")
+	_map_view = view
+	# 正式界面有自己的 HUD；表现层那套调试文字（关卡名、按键条）必须关掉。
+	clean_view = true
+
+
+## 把一次鼠标事件换算成「逻辑坐标」，也就是 track.slots 所在的坐标系。
+##
+## 这是全局唯一一处做这个换算的地方：悬停预览和真正点击都调它，
+## 两边的换算一旦写成两份，就会出现「预览亮在这一格、点下去建在隔壁」。
+func _mouse_logic_point(event: InputEvent) -> Vector2:
+	if _map_view != null and is_instance_valid(_map_view):
+		# 投影视角：event.position 是屏幕像素，pick_point() 先逆投影回逻辑坐标，
+		# 再单独处理「高台顶面」——高台画出来比地面高 12 单位，
+		# 点在顶面上时逆投影得到的是地面上的另一个点，需要按可见顶面重新命中。
+		return _map_view.call(&"pick_point", event.position)
+	# 俯视视角：Battlefield 自己有缩放和位移，get_local_mouse_position()
+	# 就是 Godot 替我们做的那次逆变换，不要再手写一遍。
+	return battlefield.get_local_mouse_position()
 
 
 ## 关卡内容里的波次，直接交 WaveDirector。
@@ -978,7 +1056,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 而且 _process 里每帧调 placement_reason() 会白跑 choose_facing 的航路扫描。
 	if event is InputEventMouseMotion:
 		if _pending_tower != &"" and not _finished:
-			_preview_hover(battlefield.get_local_mouse_position())
+			_preview_hover(_mouse_logic_point(event))
 		return
 
 	if not event is InputEventMouseButton or not event.pressed:
@@ -994,7 +1072,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _pending_tower == &"" or _finished:
 		return
 
-	var raw := battlefield.get_local_mouse_position()
+	var raw := _mouse_logic_point(event)
 	var stats := TowerData.make(String(_pending_tower))
 	if stats == null:
 		push_error("BattleRunner: 塔型 %s 在 data/towers/towers.json 里没有" % _pending_tower)
@@ -1148,9 +1226,28 @@ func _show_slot(fb, slot: int, point: Vector2, state: String) -> void:
 	else:
 		# 没落在任何塔位上时，高亮玩家点的那一格，别让高亮跳到别处。
 		center = point
+	# 投影视角：高亮要贴在**画出来的那块顶面**上，而不是逻辑坐标上。
+	# 逻辑格子是正方形，投到屏幕上是个平行四边形（basis 的第二轴是 (0.14, 0.72)），
+	# 所以取四个角投影后的包围盒；用一个固定边长会框歪，越靠地图边缘越明显。
+	if _map_view != null and is_instance_valid(_map_view):
+		var lift := MAP_VIEW_SLOT_LIFT
+		if track.on_road(center):
+			# 路面上的塔位没有高台（latest_map_view 的 draw_slot 对路面塔位直接 return），
+			# 高亮也贴着地面，抬高的话会漂在路面上方。
+			lift = 0.0
+		var half := BattleTrack.CELL * 0.5
+		var corners := [
+			Vector2(-half, -half), Vector2(half, -half),
+			Vector2(half, half), Vector2(-half, half),
+		]
+		var rect := Rect2(_map_view.call(&"project", center + corners[0], lift), Vector2.ZERO)
+		for corner in corners:
+			rect = rect.expand(_map_view.call(&"project", center + corner, lift))
+		fb.show_highlight(rect, state)
+		return
 	var side := BattleTrack.CELL * battlefield.scale.x
-	var rect := Rect2(battlefield.to_global(center) - Vector2(side, side) * 0.5, Vector2(side, side))
-	fb.show_highlight(rect, state)
+	var flat := Rect2(battlefield.to_global(center) - Vector2(side, side) * 0.5, Vector2(side, side))
+	fb.show_highlight(flat, state)
 
 
 func _clear_feedback_highlight() -> void:
