@@ -78,6 +78,7 @@ theme_override_font_sizes/font_size = 15
 
 [node name="CardsRow" type="HBoxContainer" parent="Page/Body"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 280)
 layout_mode = 2
 theme_override_constants/separation = 14
 alignment = 1
@@ -338,3 +339,4 @@ custom_minimum_size = Vector2(120, 40)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "知道了"
+

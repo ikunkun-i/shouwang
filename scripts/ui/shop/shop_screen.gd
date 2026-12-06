@@ -142,7 +142,7 @@ func _fill_header(state: Dictionary) -> void:
 func _rebuild_cards(offers: Array) -> void:
 	_offers = offers
 	for child in _cards_row.get_children():
-		child.queue_free()
+		child.free()
 	_offers_empty.visible = offers.is_empty()
 	if offers.is_empty():
 		# 空陈列是可能的：三个塔型全解锁、技能牌池又刚好取空。
@@ -211,7 +211,7 @@ func _subtitle_of(offer: Dictionary) -> String:
 
 func _rebuild_upgrades(upgrades: Array) -> void:
 	for child in _upgrades_list.get_children():
-		child.queue_free()
+		child.free()
 	if upgrades.is_empty():
 		var hint := Label.new()
 		hint.text = "本关没有升级服务"
@@ -242,7 +242,7 @@ func _rebuild_upgrades(upgrades: Array) -> void:
 
 func _rebuild_sell_list(sellable: Array) -> void:
 	for child in _sell_list.get_children():
-		child.queue_free()
+		child.free()
 	_sell_empty.visible = sellable.is_empty()
 	if sellable.is_empty():
 		_sell_empty.text = "牌组里没有可出售的技能牌"
@@ -526,3 +526,4 @@ func _wire_ui_audio() -> void:
 		return
 	if fb.has_method("wire_buttons"):
 		fb.call("wire_buttons", self)
+
