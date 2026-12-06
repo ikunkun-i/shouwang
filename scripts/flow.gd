@@ -126,6 +126,7 @@ var _settings_panel = null
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	# 只订阅「流程该拐弯了」的三个信号；其余信号归各自的 UI 自己听，
 	# 流程层多听一个信号就多一处和界面抢着刷新的机会。
 	SignalBus.station_cleared.connect(_on_station_cleared)
@@ -536,3 +537,17 @@ func is_settings_open() -> bool:
 	if not _settings_panel.has_method("is_open"):
 		return false
 	return _settings_panel.is_open()
+
+
+var _quitting := false
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST: quit_game()
+
+func quit_game() -> void:
+	if _quitting: return
+	_quitting = true
+	get_tree().paused = false
+	Audio.shutdown()
+	# Let the audio thread release its playback handles before engine teardown.
+	await get_tree().create_timer(0.2).timeout
+	get_tree().quit()

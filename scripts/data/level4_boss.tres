@@ -2,3 +2,4 @@
 [ext_resource type="Script" path="res://scripts/data/boss_data.gd" id="1"]
 [resource]
 script = ExtResource("1")
+summon_interval = 24.0
