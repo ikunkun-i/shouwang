@@ -139,14 +139,15 @@ func _fill_stats() -> void:
 	_tokens_label.text = "代币余额 %s %d" % [CURRENCY_MARK, GameState.tokens]
 
 
-## 按钮文案跟着结果走：通关之后是「再开一局」，胜利之后是「去商店」，
+## 按钮文案跟着结果走：通关之后是「观看片尾」，胜利之后是「去商店」，
 ## 失败之后是「重新开始」。
 ## 通关后还写「前往商店」会让玩家以为还有下一关要打——实际那一关就是终点，
 ## 商店开了也没处花，只会把玩家送进一个死循环（这个 bug 已修，见 Flow._on_shop_closed）。
+## 通关后写「再开一局」也不对了：点下去先播片尾字幕，重开是在字幕结束之后才选。
 func _fill_buttons() -> void:
 	if Flow.last_result_clear and Flow.last_result_final:
-		_continue_button.text = "再开一局"
-		_hint_label.text = "全部 %d 站都已通过，本轮结束" % GameState.total_stations
+		_continue_button.text = "观看片尾"
+		_hint_label.text = "全部 %d 站都已通过，片尾之后可以重开或退出" % GameState.total_stations
 	elif Flow.last_result_clear:
 		_continue_button.text = "前往商店"
 		_hint_label.text = "商店里可以买塔牌、技能牌与全局升级"
