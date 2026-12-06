@@ -12,6 +12,7 @@ func check(ok: bool, label: String) -> void:
 func settle() -> void:
 	for i in range(5): await process_frame
 func run() -> void:
+	seed(7)
 	visual = "--visual" in OS.get_cmdline_user_args()
 	var flow = root.get_node("Flow")
 	var state = root.get_node("GameState")
@@ -38,6 +39,8 @@ func run() -> void:
 		b.process_mode = Node.PROCESS_MODE_DISABLED
 		fee._income_timer.stop()
 		var plan: Array = PLANS[station].duplicate(true)
+		# 第二关优先覆盖两侧入口，以应对连续波次；仍通过正式费用/塔牌接口。
+		if station == 1: plan = [["C",-30,60],["C",390,60],["C",150,90],["A",0,-210],["A",360,-210],["C",150,-30]]
 		var income := 0.0
 		var action := 2.0
 		var t := 0.0
@@ -54,8 +57,9 @@ func run() -> void:
 				for spec in plan:
 					var point := Vector2(spec[1],spec[2])
 					if b.build.placement_reason(point,TowerData.make(spec[0])) != &"": continue
-					if state.fee < fee.get_tower_cost(StringName(spec[0])): break
-					var tower = b.build.try_build(point,TowerData.make(spec[0]))
+					var card_id: StringName = b._card_bar.card_id_for(StringName(spec[0]))
+					if card_id == &"" and state.fee < fee.get_tower_cost(StringName(spec[0])): continue
+					var tower = b.build.try_build(point,TowerData.make(spec[0]),card_id)
 					if station == 0 and tower != null and state.has_card(&"skill_heat"):
 						root.get_node("Cards").request_cell_skill(&"skill_heat",Vector2i(point/30))
 						check(not state.has_card(&"skill_heat"),"skill consumed via P2")
@@ -75,6 +79,7 @@ func run() -> void:
 				root.get_texture().get_image().save_png("/tmp/formal-level%d.png" % (station+1))
 			if int(t*30)%150 == 0 and not b.director.finished: await process_frame
 		check(b.director.finished,"battle completed")
+		check(t <= (110.0 if station < 2 else 180.0),"compressed pacing target")
 		print("FORMAL_STATION ",station+1," seconds=",t," kills=",b.director.killed," leaks=",b.director.leaked)
 		await settle()
 		check(flow.current == flow.Screen.RESULT and flow.last_result_clear,"real victory result")
@@ -83,7 +88,12 @@ func run() -> void:
 			flow.continue_from_result(true)
 			await settle()
 			check(flow.current == flow.Screen.SHOP,"shop")
-			root.get_node("Shop").close_shop()
+			# 正常使用关间商店：购买本轮陈列的力场塔/战塔免费券，费用由 P2 判定。
+			var shop = root.get_node("Shop")
+			for card_id in [&"tower_C", &"tower_A"]:
+				for offer in shop.get_offers():
+					if offer.card_id == card_id and state.tokens >= int(offer.price): shop.buy_tower_card(card_id)
+			shop.close_shop()
 			await settle()
 	flow.go_to_main_menu()
 	await settle()

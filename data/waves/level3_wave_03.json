@@ -1,55 +1,55 @@
 {
   "_schema": "wave/v1",
-  "delay_after_wave": 8.0,
+  "delay_after_wave": 4.0,
   "level": 3,
   "spawns": [
     {
       "count": 2,
       "enemy_id": "A",
-      "interval": 6.0,
+      "interval": 3.6,
       "path_id": "path_1",
       "route_variant": "",
-      "start_delay": 9.0
+      "start_delay": 5.85
     },
     {
       "count": 1,
       "enemy_id": "C",
-      "interval": 6.0,
+      "interval": 3.6,
       "path_id": "path_1",
       "route_variant": "",
-      "start_delay": 13.0
+      "start_delay": 8.45
     },
     {
       "count": 2,
       "enemy_id": "A",
-      "interval": 6.0,
+      "interval": 3.6,
       "path_id": "path_2",
       "route_variant": "",
-      "start_delay": 21.0
+      "start_delay": 13.65
     },
     {
       "count": 1,
       "enemy_id": "C",
-      "interval": 6.0,
+      "interval": 3.6,
       "path_id": "path_2",
       "route_variant": "",
-      "start_delay": 25.0
+      "start_delay": 16.25
     },
     {
       "count": 2,
       "enemy_id": "A",
-      "interval": 6.0,
+      "interval": 3.6,
       "path_id": "path_3",
       "route_variant": "",
-      "start_delay": 33.0
+      "start_delay": 21.45
     },
     {
       "count": 1,
       "enemy_id": "C",
-      "interval": 6.0,
+      "interval": 3.6,
       "path_id": "path_3",
       "route_variant": "",
-      "start_delay": 37.0
+      "start_delay": 24.05
     }
   ],
   "wave_index": 3
